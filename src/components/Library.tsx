@@ -40,6 +40,8 @@ import {
   IcHeart,
   IcHeartFill,
   IcList,
+  IcLock,
+  IcUnlock,
   IcMenu,
   IcMore,
   IcMove,
@@ -53,6 +55,7 @@ import {
 } from './Icons';
 import { DND, dropInto, readDrag } from './Sidebar';
 import { exportNotebookPdf } from '../editor/exporter';
+import { isLockedNow, relockAll, toggleNotebookLock, useLockedNow } from '../lib/lock';
 
 export function notebookMenu(n: Notebook): MenuItem[] {
   return [
@@ -73,6 +76,9 @@ export function notebookMenu(n: Notebook): MenuItem[] {
       },
     },
     { label: tr('exportPdf'), icon: <IcMove size={18} style={{ transform: 'rotate(-90deg)' }} />, onClick: () => void exportNotebookPdf(n) },
+    { sep: true },
+    { label: n.locked ? tr('lockMakePublic') : tr('lockMakePrivate'), icon: n.locked ? <IcUnlock size={18} /> : <IcLock size={18} />, onClick: () => void toggleNotebookLock(n) },
+    ...(n.locked && !isLockedNow(n) ? [{ label: tr('lockNow'), icon: <IcLock size={18} />, onClick: () => relockAll() }] : []),
     { sep: true },
     { label: tr('moveToTrash'), icon: <IcTrash size={18} />, danger: true, onClick: () => void trashNotebook(n.id) },
   ];
@@ -140,6 +146,7 @@ function FolderChip({ f }: { f: Folder }) {
 function NotebookCard({ n, trash }: { n: Notebook; trash?: boolean }) {
   const lang = useApp((s) => s.settings.lang);
   const t = useT();
+  const hidden = useLockedNow(n);
   const [drag, setDrag] = useState(false);
   const menu = trash
     ? [
@@ -170,8 +177,13 @@ function NotebookCard({ n, trash }: { n: Notebook; trash?: boolean }) {
       }}
       data-testid="nb-card"
     >
-      <button className="cover-btn" onClick={() => (trash ? showMenu(document.activeElement as HTMLElement, menu) : openNotebook(n.id))} aria-label={`${t('open')}: ${n.title}`}>
+      <button className={`cover-btn ${hidden ? 'private' : ''}`} onClick={() => (trash ? showMenu(document.activeElement as HTMLElement, menu) : openNotebook(n.id))} aria-label={`${t('open')}: ${n.title}${n.locked ? ` (${t('lockPrivate')})` : ''}`}>
         <Cover cover={n.cover} title={n.title} />
+        {hidden && (
+          <span className="private-veil" aria-hidden="true">
+            <span><IcLock size={22} /></span>
+          </span>
+        )}
         {(n.pinned || n.favorite) && (
           <span className="badge-row" aria-hidden="true">
             {n.pinned && <span className="badge"><IcPin size={15} /></span>}
@@ -185,7 +197,7 @@ function NotebookCard({ n, trash }: { n: Notebook; trash?: boolean }) {
           <IcMore size={20} />
         </button>
       </div>
-      {(n.tags.length > 0 || trash) && (
+      {((n.tags.length > 0 && !hidden) || trash) && (
         <div className="nb-sub">
           {trash ? relativeDate(lang, n.trashedAt ?? n.updatedAt) : n.tags.map((tg) => <span key={tg} className="tag">{tg}</span>)}
         </div>
@@ -197,6 +209,7 @@ function NotebookCard({ n, trash }: { n: Notebook; trash?: boolean }) {
 function NotebookRow({ n, trash }: { n: Notebook; trash?: boolean }) {
   const lang = useApp((s) => s.settings.lang);
   const t = useT();
+  const hidden = useLockedNow(n);
   const menu = trash
     ? [
         { label: t('restore'), icon: <IcRestore size={18} />, onClick: () => void restoreNotebook(n.id) },
@@ -206,15 +219,16 @@ function NotebookRow({ n, trash }: { n: Notebook; trash?: boolean }) {
   return (
     <div className="nb-row" draggable={!trash} onDragStart={(e) => e.dataTransfer.setData(DND, JSON.stringify({ type: 'notebook', id: n.id }))} onContextMenu={(e) => (e.preventDefault(), showMenu(e, menu))}>
       <button className="open" onClick={() => !trash && openNotebook(n.id)}>
-        <span className="mini-cover"><Cover cover={{ ...n.cover, title: { ...n.cover.title, show: false } }} title={n.title} /></span>
+        <span className={`mini-cover ${hidden ? 'private' : ''}`}><Cover cover={{ ...n.cover, title: { ...n.cover.title, show: false } }} title={n.title} /></span>
         <span style={{ minWidth: 0 }}>
           <div className="t">{n.title}</div>
           <div className="s">
             {t('pageCount', { n: n.pageOrder.length })} · {t('edited', { d: relativeDate(lang, n.updatedAt) })}
-            {n.tags.length > 0 && ' · ' + n.tags.join(', ')}
+            {n.tags.length > 0 && !hidden && ' · ' + n.tags.join(', ')}
           </div>
         </span>
       </button>
+      {n.locked && <IcLock size={16} aria-label={t('lockPrivate')} />}
       {n.pinned && <IcPin size={16} />}
       {n.favorite && <IcHeartFill size={16} />}
       <button className="icon-btn sm" aria-label={`${t('more')}: ${n.title}`} onClick={(e) => showMenu(e.currentTarget, menu)}>

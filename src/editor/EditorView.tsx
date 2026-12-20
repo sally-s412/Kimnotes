@@ -10,6 +10,7 @@ import {
   useT,
 } from '../lib/store';
 import type { Page, PageObject } from '../lib/types';
+import { ensureUnlocked, isLockedNow, useLockedNow, verifyOwner } from '../lib/lock';
 import { pickNotebook, showMenu, type MenuItem } from '../lib/ui';
 import { uid } from '../lib/text';
 import {
@@ -167,6 +168,7 @@ function SaveStatus({ session }: { session: DocSession | null }) {
               label: t('exportLibrary'),
               icon: <IcDownload size={18} />,
               onClick: async () => {
+                if (useApp.getState().notebooks.some((n) => n.locked) && !(await verifyOwner(t('exportLibrary')))) return;
                 const blob = await exportLibrary();
                 downloadBlob(blob, `kimnotes-backup-${new Date().toISOString().slice(0, 10)}.zip`);
               },
@@ -276,7 +278,9 @@ export function EditorView() {
   const tabs = settings.tabs.filter((x) => notebooks.some((n) => n.id === x.notebookId && !n.trashedAt));
   const active = tabs[Math.min(settings.activeTab, tabs.length - 1)] ?? null;
   const nb = active ? getNotebook(active.notebookId) : null;
-  const session = nb ? getSession(nb.id) : null;
+  // a private notebook restored in a tab stays closed until unlocked
+  const gated = useLockedNow(nb);
+  const session = nb && !gated ? getSession(nb.id) : null;
   useSessionVersion(session);
   const openPage = useOpenPage(session);
   const flip = settings.pageMode === 'flip';
@@ -396,6 +400,26 @@ export function EditorView() {
     return () => window.removeEventListener('paste', h);
   }, [session, curId]);
 
+  if (active && nb && gated) {
+    return (
+      <div className="editor-empty lock-gate" data-testid="lock-gate">
+        <IcLock size={44} />
+        <h2>{t('lockPrivate')}</h2>
+        <p>{t('lockGateDesc')}</p>
+        <div className="actions">
+          <button className="btn btn-primary" onClick={() => void ensureUnlocked(nb)}>
+            {t('unlock')}
+          </button>
+          <button className="btn" onClick={() => closeTab(tabs.indexOf(active))}>
+            {t('closeTab')}
+          </button>
+          <button className="btn btn-ghost" onClick={() => navigate({ name: 'library', folderId: null })}>
+            {t('library')}
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (!active || !nb || !session) {
     return (
       <div className="editor-empty">
@@ -639,7 +663,7 @@ export function EditorView() {
         )}
         {side && (!narrow || side.mobileTab === 'side') && (
           <div className="editor-split-side" style={!narrow ? { flex: `${1 - side.split} 1 0` } : undefined}>
-            <SideViewer notebookId={side.notebookId} />
+            {!isLockedNow(getNotebook(side.notebookId)) && <SideViewer notebookId={side.notebookId} />}
           </div>
         )}
         {ed.panel === 'outline' && !isDoc && <OutlinePanel session={session} onOpen={(id) => (flip ? setEditor({ currentPageId: id }) : openPage(id))} />}

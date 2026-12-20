@@ -5,6 +5,7 @@ import { LibraryView } from './components/Library';
 import { DialogHost, MenuHost, PickerHost, ToastHost } from './components/Overlays';
 import { SearchPanel } from './components/SearchPanel';
 import { CoverStudio } from './components/CoverStudio';
+import { LockHost } from './components/LockDialog';
 import { IcCloudOff } from './components/Icons';
 import { LogoMark } from './components/Logo';
 
@@ -132,6 +133,7 @@ export default function App() {
       <PickerHost />
       <MenuHost />
       <DialogHost />
+      <LockHost />
       <ToastHost />
     </div>
   );

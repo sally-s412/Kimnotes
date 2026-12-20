@@ -3,6 +3,7 @@ import * as DB from './db';
 import { translate, type Key } from './i18n';
 import { pageSize } from './papers';
 import { pageSearchText, uid } from './text';
+import { ensureUnlocked, installAutoRelock, isLockedNow } from './lock';
 import type { CoverSpec, Folder, Lang, Notebook, NotebookKind, Page, PaperSpec, Settings, TabState } from './types';
 
 export const DEFAULT_COLORS = ['#1A3A8F', '#1F6FEB', '#E5484D', '#2F9E6A', '#9B6BDF', '#F2A33A', '#111827'];
@@ -226,6 +227,7 @@ export async function initApp() {
     if (lib.notebooks.length === 0) await seedLibrary().catch((e) => console.error('seed failed', e));
   }
   set({ ready: true });
+  installAutoRelock();
   window.addEventListener('popstate', () => {
     let r = hashToRoute(location.hash);
     if (r.name === 'editor' && get().settings.tabs.length === 0) r = { name: 'library', folderId: null };
@@ -375,7 +377,7 @@ export async function editTags(id: string) {
 
 export async function duplicateNotebook(id: string) {
   const n = getNotebook(id);
-  if (!n) return;
+  if (!n || !(await ensureUnlocked(n))) return;
   const pages = await DB.getPages(n.id);
   const order = n.pageOrder.filter((pid) => pages.some((p) => p.id === pid));
   const newId = uid();
@@ -450,6 +452,11 @@ export async function moveNotebook(id: string, folderId: string | null) {
 
 /* ───────── tabs / editor ───────── */
 export function openNotebook(id: string, pageId?: string, query?: string) {
+  const target = getNotebook(id);
+  if (isLockedNow(target)) {
+    void ensureUnlocked(target).then((ok) => ok && openNotebook(id, pageId, query));
+    return;
+  }
   const s = get().settings;
   const tabs = [...s.tabs];
   let idx = tabs.findIndex((x) => x.notebookId === id);

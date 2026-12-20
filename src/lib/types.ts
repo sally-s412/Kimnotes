@@ -67,6 +67,7 @@ export interface Notebook {
   updatedAt: number;
   openedAt: number;
   trashedAt?: number | null;
+  /** private: hidden until unlocked with the PIN / device authenticator */
   locked?: boolean;
 }
 
@@ -270,4 +271,13 @@ export interface Settings {
   pageMode: 'scroll' | 'flip';
   userName: string;
   colors: string[];
+  /** private-notebook PIN (salted PBKDF2 hash) and optional platform authenticator */
+  lock?: LockRecord;
+}
+
+export interface LockRecord {
+  salt: string;
+  hash: string;
+  iter: number;
+  bio?: { credId: string };
 }

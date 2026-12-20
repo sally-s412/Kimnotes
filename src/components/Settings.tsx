@@ -7,7 +7,8 @@ import { paperStats } from '../lib/papers';
 import { choiceDialog, toast, updateSettings, useApp, useT } from '../lib/store';
 import type { Lang, ThemePref } from '../lib/types';
 import { downloadBlob } from '../editor/render';
-import { IcCloudOff, IcDownload, IcKeyboard, IcMenu, IcUpload } from './Icons';
+import { bioAvailable, changePin, disableBio, enrollBio, relockAll, removePin, setupPin, useLock, verifyOwner } from '../lib/lock';
+import { IcCloudOff, IcDownload, IcKeyboard, IcLock, IcMenu, IcUpload } from './Icons';
 
 function fmtBytes(n?: number) {
   if (!n && n !== 0) return '—';
@@ -26,12 +27,18 @@ export function SettingsView() {
   const cs = coverStats();
   const ps = paperStats();
 
+  const [bio, setBio] = useState(false);
+  const unlockedCount = useLock((x) => x.unlocked.length);
+  const privateCount = useApp((st) => st.notebooks.filter((n) => n.locked && !n.trashedAt).length);
+  useEffect(() => void bioAvailable().then(setBio), []);
+
   useEffect(() => {
     void storageEstimate().then(setEst);
     void navigator.storage?.persisted?.().then(setPersisted).catch(() => setPersisted(null));
   }, []);
 
   const doExport = async () => {
+    if (useApp.getState().notebooks.some((n) => n.locked) && !(await verifyOwner(t('exportLibrary')))) return;
     setBusy(t('exporting', { p: 0 }));
     try {
       const blob = await exportLibrary((p) => setBusy(t('exporting', { p: Math.round(p * 100) })));
@@ -75,6 +82,8 @@ export function SettingsView() {
     setBusy(t('importing', { p: 50 }));
     try {
       const r = await applyBackup(pv, choice as 'skip' | 'copy');
+      // a backup from another device brings the PIN hash that protects its private notebooks
+      if (r.lock && !useApp.getState().settings.lock) updateSettings({ lock: r.lock });
       const lib = await loadLibrary();
       useApp.setState({ folders: lib.folders, notebooks: lib.notebooks });
       toast(t('restoreDone', { nb: r.notebooks }), 'success');
@@ -133,6 +142,30 @@ export function SettingsView() {
           <input type="checkbox" checked={s.penOnly} onChange={(e) => updateSettings({ penOnly: e.target.checked })} />
           {t('penOnly')}
         </label>
+      </section>
+
+      <section className="set-card" data-testid="privacy">
+        <h2><IcLock size={20} /> {t('privacy')}</h2>
+        <p className="muted">{t('privacyDesc')}</p>
+        {!s.lock ? (
+          <button className="btn" onClick={() => void setupPin()}>{t('lockSetPin')}</button>
+        ) : (
+          <>
+            <p className="muted">{t('lockStatus', { n: privateCount })}</p>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button className="btn" onClick={() => void changePin()}>{t('lockChangePin')}</button>
+              <button className="btn" onClick={() => relockAll()} disabled={!unlockedCount}>{t('lockNow')}</button>
+              <button className="btn btn-ghost" onClick={() => void removePin()}>{t('lockRemovePin')}</button>
+            </div>
+            {bio && (
+              <label className="check-row">
+                <input type="checkbox" checked={!!s.lock.bio} onChange={(e) => void (e.target.checked ? enrollBio() : disableBio())} />
+                {t('lockBio')}
+              </label>
+            )}
+          </>
+        )}
+        <p className="muted" style={{ marginTop: 12, fontSize: 13 }}>{t('privacyNote')}</p>
       </section>
 
       <section className="set-card">

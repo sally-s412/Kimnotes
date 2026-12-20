@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { allPageTexts, getPages } from '../lib/db';
 import { isNotebookVisible, openNotebook, useApp, useT } from '../lib/store';
 import { findFolded, snippet } from '../lib/text';
+import { isLockedNow, useLock } from '../lib/lock';
 import type { PageText } from '../lib/types';
 import { Cover } from './Cover';
 import { IcClose, IcSearch } from './Icons';
@@ -20,6 +21,7 @@ export function SearchPanel() {
   const t = useT();
   const open = useApp((s) => s.searchOpen);
   const notebooks = useApp((s) => s.notebooks);
+  const unlocked = useLock((s) => s.unlocked);
   const [q, setQ] = useState('');
   const [texts, setTexts] = useState<PageText[]>([]);
   const [titles, setTitles] = useState<Map<string, string>>(new Map());
@@ -35,7 +37,7 @@ export function SearchPanel() {
       const all = await allPageTexts();
       setTexts(all);
       const m = new Map<string, string>();
-      for (const n of useApp.getState().notebooks.filter(isNotebookVisible)) {
+      for (const n of useApp.getState().notebooks.filter((x) => isNotebookVisible(x) && !isLockedNow(x))) {
         for (const p of await getPages(n.id)) if (p.title) m.set(p.id, p.title);
       }
       setTitles(m);
@@ -46,7 +48,8 @@ export function SearchPanel() {
     const query = q.trim();
     if (!query) return [];
     const out: Result[] = [];
-    const visible = notebooks.filter(isNotebookVisible);
+    // private notebooks stay out of search until unlocked
+    const visible = notebooks.filter((n) => isNotebookVisible(n) && !isLockedNow(n, unlocked));
     const byId = new Map(visible.map((n) => [n.id, n]));
     for (const n of visible) {
       const r = findFolded(n.title, query) ?? (n.tags.length ? findFolded(n.tags.join(' '), query) : null);
@@ -81,7 +84,7 @@ export function SearchPanel() {
       if (n) out.push({ key: 'pt' + pid, notebookId: n.id, pageId: pid, pageNo: n.pageOrder.indexOf(pid) + 1, pageTitle: title, snip: snippet(title, r), kind: 'page' });
     }
     return out.slice(0, 80);
-  }, [q, texts, titles, notebooks]);
+  }, [q, texts, titles, notebooks, unlocked]);
 
   useEffect(() => setSel(0), [q]);
 

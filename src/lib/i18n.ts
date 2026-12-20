@@ -362,6 +362,39 @@ const vi = {
   exportPdfPrint: "Xuất PDF (chữ chọn được)",
   printHint: "Trong hộp thoại in, chọn “Lưu thành PDF”.",
   copied: "Đã sao chép",
+  privacy: "Quyền riêng tư",
+  privacyDesc: "Đặt mã PIN để khóa các sổ riêng tư. Sổ đã khóa bị ẩn khỏi tìm kiếm, ảnh trang, xuất file và liên kết cho tới khi bạn mở khóa.",
+  privacyNote: "Lưu ý: khóa giúp che nội dung trên thiết bị này, không phải mã hóa. Người có quyền truy cập bộ nhớ trình duyệt vẫn có thể đọc dữ liệu. Mã PIN chỉ được lưu dưới dạng băm, không bao giờ rời khỏi máy.",
+  lockSetPin: "Đặt mã PIN",
+  lockSetDesc: "Mã PIN dùng để mở các sổ riêng tư trên thiết bị này. Hãy chọn mã bạn nhớ được: nếu quên, chỉ có thể đặt lại bằng cách xóa các sổ riêng tư.",
+  lockChangePin: "Đổi mã PIN",
+  lockRemovePin: "Bỏ khóa riêng tư",
+  lockRemoveMsg: "{n} sổ riêng tư sẽ trở lại bình thường và hiện trong tìm kiếm.",
+  lockRemoved: "Đã bỏ khóa riêng tư",
+  lockStatus: "Đang bật · {n} sổ riêng tư",
+  lockNow: "Khóa lại ngay",
+  lockBio: "Mở khóa bằng Face ID / Touch ID / Windows Hello",
+  lockUseBio: "Dùng Face ID / Touch ID",
+  lockBioFail: "Không xác thực được bằng thiết bị. Hãy nhập mã PIN.",
+  lockPrivate: "Sổ riêng tư",
+  lockConfirm: "Xác nhận bằng mã PIN",
+  lockEnterPin: "Nhập mã PIN để tiếp tục.",
+  lockPin: "Mã PIN",
+  lockNewPin: "Mã PIN mới",
+  lockRepeatPin: "Nhập lại mã PIN",
+  lockTooShort: "Mã PIN cần ít nhất {n} ký tự.",
+  lockMismatch: "Hai mã PIN không khớp.",
+  lockWrong: "Sai mã PIN.",
+  lockWait: "Sai quá nhiều lần. Thử lại sau {s} giây.",
+  lockForgot: "Quên mã PIN?",
+  lockForgotMsg: "Không thể khôi phục mã PIN. Để đặt lại, {n} sổ riêng tư sẽ bị xóa vĩnh viễn khỏi thiết bị này. Nếu bạn có bản sao lưu, có thể khôi phục lại sau.",
+  lockForgotOk: "Xóa và đặt lại",
+  lockResetDone: "Đã đặt lại khóa riêng tư",
+  lockMakePrivate: "Đặt làm riêng tư",
+  lockMakePublic: "Bỏ riêng tư",
+  lockMadePrivate: "Sổ đã được khóa riêng tư",
+  lockMadePublic: "Sổ không còn riêng tư",
+  lockGateDesc: "Sổ này đang khóa. Mở khóa để xem nội dung.",
 } as const;
 
 export type Key = keyof typeof vi;
@@ -431,6 +464,7 @@ const en: Dict = {
   noFill: 'No fill', holdToShape: 'Hold at the end of a stroke to snap a shape',
   document: "Document", newDocument: "Long text, tables, contents", docParagraph: "Paragraph", docH1: "Heading 1", docH2: "Heading 2", docH3: "Heading 3", docBullets: "Bulleted list", docNumbers: "Numbered list", docTodo: "To-do", docQuote: "Quote", docCallout: "Callout", docCode: "Code block", docTable: "Table", docImage: "Image", docDivider: "Divider", docToc: "Contents", docTocEmpty: "Add headings to build the contents", docSelectFirst: "Select some text first", docLink: "Link", docTurnInto: "Turn into", docInsert: "Insert", docBlockMenu: "Block options", docMoveUp: "Move up", docMoveDown: "Move down", docAddBelow: "Add block below", docFormat: "Text formatting", docStrike: "Strikethrough", docHighlight: "Highlight", docInlineCode: "Inline code", docTitle: "Document title", docStats: "{w} words · {c} characters · about {m} min read", docClickToWrite: "Continue writing", docPlaceholder: "Type, or press / for blocks", docListPlaceholder: "List item", docImageSize: "Image size", docCaption: "Add a caption", docRowAbove: "Insert row above", docRowBelow: "Insert row below", docColLeft: "Insert column left", docColRight: "Insert column right", docDelRow: "Delete row", docDelCol: "Delete column", docTableEdit: "Edit table", docHeaderRow: "Header row", docRow: "Row", docCol: "Column", exportMarkdown: "Export Markdown (.md)", exportHtml: "Export web page (.html)", exportPdfPrint: "Export PDF (selectable text)", printHint: "In the print dialog, choose “Save as PDF”.",
   copied: "Copied",
+  privacy: "Privacy", privacyDesc: "Set a PIN to lock private notebooks. Locked notebooks are hidden from search, page previews, export and links until you unlock them.", privacyNote: "Note: the lock hides content on this device; it is not encryption. Someone with access to the browser's storage can still read the data. The PIN is stored only as a hash and never leaves the device.", lockSetPin: "Set PIN", lockSetDesc: "The PIN opens private notebooks on this device. Choose one you will remember: if you forget it, the only reset is deleting the private notebooks.", lockChangePin: "Change PIN", lockRemovePin: "Turn off private lock", lockRemoveMsg: "{n} private notebooks will become normal and appear in search.", lockRemoved: "Private lock turned off", lockStatus: "On · {n} private notebooks", lockNow: "Lock now", lockBio: "Unlock with Face ID / Touch ID / Windows Hello", lockUseBio: "Use Face ID / Touch ID", lockBioFail: "Device authentication failed. Enter your PIN.", lockPrivate: "Private notebook", lockConfirm: "Confirm with PIN", lockEnterPin: "Enter your PIN to continue.", lockPin: "PIN", lockNewPin: "New PIN", lockRepeatPin: "Repeat PIN", lockTooShort: "The PIN needs at least {n} characters.", lockMismatch: "The two PINs don't match.", lockWrong: "Wrong PIN.", lockWait: "Too many attempts. Try again in {s} s.", lockForgot: "Forgot PIN?", lockForgotMsg: "The PIN can't be recovered. To reset it, {n} private notebooks will be permanently deleted from this device. If you have a backup you can restore them later.", lockForgotOk: "Delete and reset", lockResetDone: "Private lock reset", lockMakePrivate: "Make private", lockMakePublic: "Make not private", lockMadePrivate: "Notebook is now private", lockMadePublic: "Notebook is no longer private", lockGateDesc: "This notebook is locked. Unlock it to see its content.",
 };
 
 const ko: Dict = {
@@ -497,6 +531,7 @@ const ko: Dict = {
   fill: '채우기', noFill: '채우기 없음', holdToShape: '획 끝에서 펜을 멈추면 도형으로 보정됩니다',
   document: "문서", newDocument: "긴 글, 표, 목차", docParagraph: "본문", docH1: "제목 1", docH2: "제목 2", docH3: "제목 3", docBullets: "글머리 목록", docNumbers: "번호 목록", docTodo: "할 일", docQuote: "인용", docCallout: "강조 상자", docCode: "코드 블록", docTable: "표", docImage: "이미지", docDivider: "구분선", docToc: "목차", docTocEmpty: "제목을 추가하면 목차가 만들어집니다", docSelectFirst: "먼저 텍스트를 선택하세요", docLink: "링크", docTurnInto: "변환", docInsert: "삽입", docBlockMenu: "블록 옵션", docMoveUp: "위로 이동", docMoveDown: "아래로 이동", docAddBelow: "아래에 블록 추가", docFormat: "텍스트 서식", docStrike: "취소선", docHighlight: "형광 표시", docInlineCode: "인라인 코드", docTitle: "문서 제목", docStats: "{w}단어 · {c}자 · 약 {m}분 분량", docClickToWrite: "이어서 쓰기", docPlaceholder: "입력하거나 /로 블록 추가", docListPlaceholder: "목록 항목", docImageSize: "이미지 크기", docCaption: "캡션 추가", docRowAbove: "위에 행 삽입", docRowBelow: "아래에 행 삽입", docColLeft: "왼쪽에 열 삽입", docColRight: "오른쪽에 열 삽입", docDelRow: "행 삭제", docDelCol: "열 삭제", docTableEdit: "표 편집", docHeaderRow: "머리글 행", docRow: "행", docCol: "열", exportMarkdown: "Markdown 내보내기 (.md)", exportHtml: "웹 페이지 내보내기 (.html)", exportPdfPrint: "PDF 내보내기 (텍스트 선택 가능)", printHint: "인쇄 창에서 ‘PDF로 저장’을 선택하세요.",
   copied: "복사됨",
+  privacy: "개인정보 보호", privacyDesc: "PIN을 설정해 비공개 노트를 잠급니다. 잠긴 노트는 잠금 해제 전까지 검색, 페이지 미리보기, 내보내기, 링크에서 숨겨집니다.", privacyNote: "참고: 잠금은 이 기기에서 내용을 가리는 기능이며 암호화가 아닙니다. 브라우저 저장소에 접근할 수 있는 사람은 데이터를 읽을 수 있습니다. PIN은 해시로만 저장되며 기기를 벗어나지 않습니다.", lockSetPin: "PIN 설정", lockSetDesc: "PIN은 이 기기에서 비공개 노트를 엽니다. 기억할 수 있는 PIN을 고르세요. 잊으면 비공개 노트를 삭제해야만 재설정할 수 있습니다.", lockChangePin: "PIN 변경", lockRemovePin: "비공개 잠금 끄기", lockRemoveMsg: "비공개 노트 {n}개가 일반 노트로 바뀌어 검색에 표시됩니다.", lockRemoved: "비공개 잠금을 껐습니다", lockStatus: "사용 중 · 비공개 노트 {n}개", lockNow: "지금 잠그기", lockBio: "Face ID / Touch ID / Windows Hello로 잠금 해제", lockUseBio: "Face ID / Touch ID 사용", lockBioFail: "기기 인증에 실패했습니다. PIN을 입력하세요.", lockPrivate: "비공개 노트", lockConfirm: "PIN으로 확인", lockEnterPin: "계속하려면 PIN을 입력하세요.", lockPin: "PIN", lockNewPin: "새 PIN", lockRepeatPin: "PIN 다시 입력", lockTooShort: "PIN은 {n}자 이상이어야 합니다.", lockMismatch: "두 PIN이 일치하지 않습니다.", lockWrong: "PIN이 틀렸습니다.", lockWait: "시도 횟수가 너무 많습니다. {s}초 후 다시 시도하세요.", lockForgot: "PIN을 잊으셨나요?", lockForgotMsg: "PIN은 복구할 수 없습니다. 재설정하려면 비공개 노트 {n}개가 이 기기에서 영구 삭제됩니다. 백업이 있다면 나중에 복원할 수 있습니다.", lockForgotOk: "삭제 후 재설정", lockResetDone: "비공개 잠금을 재설정했습니다", lockMakePrivate: "비공개로 설정", lockMakePublic: "비공개 해제", lockMadePrivate: "노트를 비공개로 설정했습니다", lockMadePublic: "노트의 비공개를 해제했습니다", lockGateDesc: "이 노트는 잠겨 있습니다. 내용을 보려면 잠금을 해제하세요.",
 };
 
 export const dictionaries: Record<Lang, Dict> = { vi, en, ko };

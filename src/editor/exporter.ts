@@ -3,6 +3,7 @@ import { PdfWriter, pdfTextRuns, type PdfTextRun } from '../lib/pdf';
 import { t, toast, useApp } from '../lib/store';
 import type { Notebook, Page } from '../lib/types';
 import type { Box } from './geometry';
+import { ensureUnlocked } from '../lib/lock';
 import { canvasToBlob, downloadBlob, renderPageToCanvas, safeFileName } from './render';
 
 const EXPORT_SCALE = 2; // 192 dpi raster: crisp print, reasonable size
@@ -51,6 +52,7 @@ export async function exportPagesPdf(pages: Page[], title: string) {
 }
 
 export async function exportNotebookPdf(n: Notebook, livePages?: Page[]) {
+  if (!(await ensureUnlocked(n))) return;
   const pages = livePages ?? (await DB.getPages(n.id));
   const byId = new Map(pages.map((p) => [p.id, p]));
   const ordered = n.pageOrder.map((id) => byId.get(id)).filter((p): p is Page => !!p && !p.trashedAt);

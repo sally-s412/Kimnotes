@@ -1,7 +1,7 @@
 import { strFromU8, strToU8, unzip, zip } from 'fflate';
-import { db, SCHEMA_VERSION } from './db';
+import { db, getSettings, SCHEMA_VERSION } from './db';
 import { uid } from './text';
-import type { Asset, Folder, Notebook, Page, PageText, Recording } from './types';
+import type { Asset, Folder, LockRecord, Notebook, Page, PageText, Recording } from './types';
 
 export const BACKUP_FORMAT = 1;
 
@@ -20,6 +20,8 @@ interface DataFile {
   recordings: Recording[];
   pageText: PageText[];
   assets: { id: string; mime: string; name?: string; createdAt: number }[];
+  /** PIN hash that protects the private notebooks (never the PIN itself) */
+  lock?: LockRecord;
 }
 
 export async function exportLibrary(onProgress?: (p: number) => void): Promise<Blob> {
@@ -41,6 +43,8 @@ export async function exportLibrary(onProgress?: (p: number) => void): Promise<B
     counts: { folders: folders.length, notebooks: notebooks.length, pages: pages.length, assets: assets.length, recordings: recordings.length },
   };
   const data: DataFile = { folders, notebooks, pages, recordings, pageText, assets: assets.map(({ id, mime, name, createdAt }) => ({ id, mime, name, createdAt })) };
+  const lock = (await getSettings())?.lock;
+  if (lock && notebooks.some((n) => n.locked)) data.lock = { salt: lock.salt, hash: lock.hash, iter: lock.iter };
   files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
   files['data.json'] = strToU8(JSON.stringify(data));
   let i = 0;
@@ -80,6 +84,11 @@ export async function readBackup(file: Blob): Promise<BackupPreview> {
   if (manifest.app !== 'kimnotes') fail('not a KimNotes backup');
   if (manifest.format > BACKUP_FORMAT) fail('backup made by a newer KimNotes version');
   for (const k of ['folders', 'notebooks', 'pages', 'recordings', 'pageText', 'assets'] as const) if (!Array.isArray(data[k])) fail(`invalid ${k}`);
+  if (data.lock !== undefined) {
+    const l = data.lock;
+    if (!l || typeof l.salt !== 'string' || typeof l.hash !== 'string' || !Number.isInteger(l.iter) || l.iter < 1000 || l.iter > 5_000_000) fail('invalid lock');
+    data.lock = { salt: l.salt, hash: l.hash, iter: l.iter };
+  }
   // referential integrity
   const pageIds = new Set(data.pages.map((p) => p.id));
   const nbIds = new Set(data.notebooks.map((n) => n.id));
@@ -122,7 +131,7 @@ export async function readBackup(file: Blob): Promise<BackupPreview> {
  * Restore into the current library inside ONE IndexedDB transaction, so a
  * failure part-way leaves the existing library untouched.
  */
-export async function applyBackup(pv: BackupPreview, mode: 'skip' | 'copy'): Promise<{ notebooks: number }> {
+export async function applyBackup(pv: BackupPreview, mode: 'skip' | 'copy'): Promise<{ notebooks: number; lock?: LockRecord }> {
   const { data, blobs, duplicates } = pv;
   const dupNb = new Set(duplicates.notebooks);
   const dupF = new Set(duplicates.folders);
@@ -158,5 +167,5 @@ export async function applyBackup(pv: BackupPreview, mode: 'skip' | 'copy'): Pro
     ...texts.map((x) => tx.objectStore('pageText').put(x)),
     tx.done,
   ]);
-  return { notebooks: notebooks.length };
+  return { notebooks: notebooks.length, lock: data.lock };
 }

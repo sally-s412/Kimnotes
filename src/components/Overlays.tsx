@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { dismissToast, folderPath, isFolderTrashed, useApp, useT, type DialogReq } from '../lib/store';
 import { closeMenu, useUI } from '../lib/ui';
 import { Cover } from './Cover';
+import { isLockedNow } from '../lib/lock';
 import { IcBook, IcChevRight, IcFolder } from './Icons';
 
 export function MenuHost() {
@@ -175,7 +176,7 @@ export function PickerHost() {
   const children = visible.filter((f) => f.parentId === cur);
   const path = folderPath(cur);
   const disabled = new Set(picker.disabled ?? []);
-  const nbs = picker.kind === 'notebook' ? notebooks.filter((n) => !n.trashedAt && n.folderId === cur && n.id !== picker.excludeNotebook && n.kind !== 'pdf' && n.kind !== 'doc') : [];
+  const nbs = picker.kind === 'notebook' ? notebooks.filter((n) => !n.trashedAt && n.folderId === cur && n.id !== picker.excludeNotebook && n.kind !== 'pdf' && n.kind !== 'doc' && !isLockedNow(n)) : [];
   return (
     <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && picker.resolve(undefined)} onKeyDown={(e) => e.key === 'Escape' && picker.resolve(undefined)}>
       <div className="dialog" role="dialog" aria-modal="true" aria-label={picker.title} style={{ width: 'min(480px,100%)' }}>
