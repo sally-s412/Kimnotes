@@ -14,6 +14,7 @@ import { showMenu } from '../lib/ui';
 import type { Folder, Lang, ThemePref } from '../lib/types';
 import { IcBook, IcChevDown, IcChevRight, IcClock, IcFolder, IcGear, IcGlobe, IcHeart, IcMoon, IcPlus, IcSun, IcTrash } from './Icons';
 import { Wordmark } from './Logo';
+import { SyncStatusLine } from './Account';
 
 export const DND = 'application/x-kimnotes';
 
@@ -167,6 +168,7 @@ export function Sidebar() {
           ))}
         </div>
         <div className="sidebar-foot">
+          <SyncStatusLine />
           <button className="profile-btn" onClick={(e) => profileMenu(e.currentTarget)} aria-haspopup="menu" aria-label={`${t('profile')}: ${settings.userName}`}>
             <span className="avatar" aria-hidden="true">{settings.userName.slice(0, 1).toUpperCase()}</span>
             <span>{settings.userName}</span>

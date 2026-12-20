@@ -9,6 +9,8 @@ import type { Lang, ThemePref } from '../lib/types';
 import { downloadBlob } from '../editor/render';
 import { checkKim, getKimCode, setKimCode, useKim } from '../lib/kim';
 import { bioAvailable, changePin, disableBio, enrollBio, relockAll, removePin, setupPin, useLock, verifyOwner } from '../lib/lock';
+import { AccountCard } from './Account';
+import { useSync } from '../lib/sync';
 import { IcCloudOff, IcDownload, IcKeyboard, IcLock, IcMenu, IcUpload } from './Icons';
 
 function fmtBytes(n?: number) {
@@ -30,6 +32,7 @@ export function SettingsView() {
 
   const [bio, setBio] = useState(false);
   const kim = useKim();
+  const sync = useSync((x) => x.configured);
   const [code, setCode] = useState(getKimCode);
   useEffect(() => void checkKim(), []);
   const unlockedCount = useLock((x) => x.unlocked.length);
@@ -148,6 +151,8 @@ export function SettingsView() {
         </label>
       </section>
 
+      <AccountCard />
+
       <section className="set-card" data-testid="privacy">
         <h2><IcLock size={20} /> {t('privacy')}</h2>
         <p className="muted">{t('privacyDesc')}</p>
@@ -206,7 +211,7 @@ export function SettingsView() {
             <em className={kim.configured ? 'ok' : ''}>{kim.configured === null ? t('kimChecking') : kim.configured ? t('kimReady') : t('notConfigured')}</em>
           </li>
           <li>
-            <IcCloudOff size={18} /> <span>{t('syncService')}</span> <em>{t('notConfigured')}</em>
+            <IcCloudOff size={18} /> <span>{t('syncService')}</span> <em className={sync ? 'ok' : ''}>{sync === null ? t('kimChecking') : sync ? t('kimReady') : t('notConfigured')}</em>
           </li>
         </ul>
         {kim.configured === false && <p className="muted" style={{ fontSize: 13 }}>{t('kimSetupHint')}</p>}

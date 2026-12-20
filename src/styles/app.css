@@ -1506,3 +1506,216 @@ button {
   flex-wrap: wrap;
   justify-content: center;
 }
+
+/* ───────── account & sync ───────── */
+.sync-line {
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+.sync-line:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.sync-line.bad {
+  color: var(--danger);
+}
+.sync-line span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-form {
+  display: grid;
+  gap: 6px;
+  max-width: 360px;
+}
+.account-form .field-label {
+  margin-top: 6px;
+}
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.danger-text {
+  color: var(--danger);
+}
+
+/* ───────── share dialog ───────── */
+.share-dialog {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: min(86vh, 760px);
+  overflow: auto;
+}
+.share-dialog h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 36px;
+}
+.dialog-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.share-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.share-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.share-row .share-role {
+  flex: 0 0 auto;
+  width: auto;
+}
+.dialog p.share-note {
+  margin: 8px 0 4px;
+  font-size: 13px;
+}
+.share-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 8px;
+  font-size: 15px;
+}
+.share-members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.share-members li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  min-height: 48px;
+}
+.share-members li + li {
+  border-top: 1px solid var(--line);
+}
+.share-email {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.share-members em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 13px;
+}
+.share-role.sm {
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: 13px;
+  width: auto;
+}
+@media (max-width: 520px) {
+  .share-row {
+    flex-wrap: wrap;
+  }
+  .share-row .input:first-child {
+    flex-basis: 100%;
+  }
+}
+.nb-shared-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--primary);
+}
+
+/* ───────── read-only link viewer ───────── */
+.viewer {
+  min-height: 100vh;
+  background: var(--canvas-bg);
+  color: var(--ink);
+}
+.viewer-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 18px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.viewer-brand {
+  display: flex;
+}
+.viewer-top a.btn {
+  text-decoration: none;
+  white-space: nowrap;
+}
+.viewer-title {
+  flex: 1;
+  min-width: 0;
+}
+.viewer-title h1 {
+  margin: 0;
+  font-size: 17px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer-title span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.viewer-body {
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+  padding: 24px 14px 60px;
+}
+.viewer-page {
+  width: min(1100px, 100%);
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.viewer-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.viewer-doc {
+  width: min(860px, 100%);
+  min-height: 60vh;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+.viewer-msg {
+  margin-top: 18vh;
+  font-size: 16px;
+  text-align: center;
+}

@@ -56,6 +56,9 @@ import {
 import { DND, dropInto, readDrag } from './Sidebar';
 import { exportNotebookPdf } from '../editor/exporter';
 import { isLockedNow, relockAll, toggleNotebookLock, useLockedNow } from '../lib/lock';
+import { useSync } from '../lib/sync';
+import { openShare } from './ShareDialog';
+import { IcUsers } from './Icons';
 
 export function notebookMenu(n: Notebook): MenuItem[] {
   return [
@@ -76,6 +79,7 @@ export function notebookMenu(n: Notebook): MenuItem[] {
       },
     },
     { label: tr('exportPdf'), icon: <IcMove size={18} style={{ transform: 'rotate(-90deg)' }} />, onClick: () => void exportNotebookPdf(n) },
+    ...(useSync.getState().configured ? [{ label: tr('shareBtn'), icon: <IcUsers size={18} />, onClick: () => openShare(n.id) } as MenuItem] : []),
     { sep: true },
     { label: n.locked ? tr('lockMakePublic') : tr('lockMakePrivate'), icon: n.locked ? <IcUnlock size={18} /> : <IcLock size={18} />, onClick: () => void toggleNotebookLock(n) },
     ...(n.locked && !isLockedNow(n) ? [{ label: tr('lockNow'), icon: <IcLock size={18} />, onClick: () => relockAll() }] : []),
@@ -229,6 +233,11 @@ function NotebookRow({ n, trash }: { n: Notebook; trash?: boolean }) {
         </span>
       </button>
       {n.locked && <IcLock size={16} aria-label={t('lockPrivate')} />}
+      {n.shared && (
+        <span className="nb-shared-badge" title={t('sharedBy', { who: n.shared.ownerEmail ?? '' })}>
+          <IcUsers size={16} aria-label={t('shared')} />
+        </span>
+      )}
       {n.pinned && <IcPin size={16} />}
       {n.favorite && <IcHeartFill size={16} />}
       <button className="icon-btn sm" aria-label={`${t('more')}: ${n.title}`} onClick={(e) => showMenu(e.currentTarget, menu)}>

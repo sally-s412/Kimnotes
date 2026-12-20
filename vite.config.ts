@@ -33,6 +33,7 @@ export default defineConfig({
         globIgnores: ['**/noto-sans-kr-[0-9]*'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.endsWith('.woff2'),

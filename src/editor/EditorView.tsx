@@ -57,6 +57,10 @@ import { DocEditor } from './DocEditor';
 import { KimPanel, OcrButton } from './KimPanel';
 import { useKim } from '../lib/kim';
 import { PdfSelectionBar } from './PdfSelectionBar';
+import { HistoryPanel } from './HistoryPanel';
+import { useSync } from '../lib/sync';
+import { openShare } from '../components/ShareDialog';
+import { IcHistory, IcUsers } from '../components/Icons';
 import { exportDocHtml, exportDocMarkdown, printDoc } from './docExport';
 import { exportLibrary } from '../lib/backup';
 import { downloadBlob } from './render';
@@ -289,6 +293,19 @@ export function EditorView() {
   useSessionVersion(session);
   const openPage = useOpenPage(session);
   const kimOn = useKim((s) => !!s.configured);
+  const syncOn = useSync((s) => !!s.configured);
+  const viewerOnly = nb?.shared?.role === 'viewer';
+  // a notebook shared as view-only opens read-only, whatever the read-mode toggle says
+  const forcedRead = useRef(false);
+  useEffect(() => {
+    if (viewerOnly && !ed.readMode) {
+      forcedRead.current = true;
+      setEditor({ readMode: true, selection: null, editing: null });
+    } else if (!viewerOnly && forcedRead.current) {
+      forcedRead.current = false;
+      setEditor({ readMode: false });
+    }
+  }, [viewerOnly, ed.readMode]);
   const flip = settings.pageMode === 'flip';
   const order = session?.order() ?? [];
   const curId = ed.currentPageId && order.includes(ed.currentPageId) ? ed.currentPageId : (active?.pageId && order.includes(active.pageId) ? active.pageId : order[0]) ?? null;
@@ -438,7 +455,7 @@ export function EditorView() {
     );
   }
 
-  const readOnly = ed.readMode;
+  const readOnly = ed.readMode || viewerOnly;
   const isDoc = nb.kind === 'doc';
   const side = ed.side;
   const mobileSide = narrow && side;
@@ -455,6 +472,12 @@ export function EditorView() {
     { label: t('recordings'), icon: <IcMic size={18} />, checked: ed.panel === 'audio', onClick: () => setEditor({ panel: ed.panel === 'audio' ? null : 'audio' }) },
     { label: t('pageTrash'), icon: <IcTrash size={18} />, checked: ed.panel === 'trash', onClick: () => setEditor({ panel: ed.panel === 'trash' ? null : 'trash' }) },
     ...(kimOn ? [{ label: 'Kim AI', icon: <IcSpark size={18} />, checked: ed.panel === 'kim', onClick: () => setEditor({ panel: ed.panel === 'kim' ? null : 'kim' }) } as MenuItem] : []),
+    ...(syncOn
+      ? [
+          { label: t('versionHistory'), icon: <IcHistory size={18} />, checked: ed.panel === 'history', onClick: () => setEditor({ panel: ed.panel === 'history' ? null : 'history' }) } as MenuItem,
+          { label: t('shareBtn'), icon: <IcUsers size={18} />, onClick: () => openShare(nb.id) } as MenuItem,
+        ]
+      : []),
     { sep: true },
     side
       ? { label: t('closeSide'), icon: <IcSplit size={18} />, onClick: () => setEditor({ side: null }) }
@@ -479,6 +502,12 @@ export function EditorView() {
     { label: t('focusMode'), icon: <IcFocus size={18} />, checked: ed.focus, onClick: () => setEditor({ focus: !ed.focus }) },
     { label: t('docToc'), icon: <IcBookmark size={18} />, checked: ed.panel === null || ed.panel === 'outline', onClick: () => setEditor({ panel: ed.panel === null || ed.panel === 'outline' ? 'trash' : 'outline' }) },
     ...(kimOn ? [{ label: 'Kim AI', icon: <IcSpark size={18} />, checked: ed.panel === 'kim', onClick: () => setEditor({ panel: ed.panel === 'kim' ? null : 'kim' }) } as MenuItem] : []),
+    ...(syncOn
+      ? [
+          { label: t('versionHistory'), icon: <IcHistory size={18} />, checked: ed.panel === 'history', onClick: () => setEditor({ panel: ed.panel === 'history' ? null : 'history' }) } as MenuItem,
+          { label: t('shareBtn'), icon: <IcUsers size={18} />, onClick: () => openShare(nb.id) } as MenuItem,
+        ]
+      : []),
     { sep: true },
     side
       ? { label: t('closeSide'), icon: <IcSplit size={18} />, onClick: () => setEditor({ side: null }) }
@@ -677,6 +706,7 @@ export function EditorView() {
         {ed.panel === 'outline' && !isDoc && <OutlinePanel session={session} onOpen={(id) => (flip ? setEditor({ currentPageId: id }) : openPage(id))} />}
         {ed.panel === 'trash' && !isDoc && <TrashPanel session={session} />}
         {ed.panel === 'audio' && !isDoc && <AudioPanel session={session} />}
+        {ed.panel === 'history' && syncOn && <HistoryPanel session={session} pageId={isDoc ? (order[0] ?? null) : curId} readOnly={readOnly} />}
         {ed.panel === 'kim' && kimOn && <KimPanel session={session} pageId={curId} onOpenPage={(id) => (flip ? setEditor({ currentPageId: id }) : openPage(id))} />}
       </div>
       {narrow && !ed.focus && !isDoc && (

@@ -1381,3 +1381,54 @@
 .svc em.ok {
   color: var(--success);
 }
+
+/* ───────── version history ───────── */
+.version-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.version-item {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 8px 10px;
+  border-radius: 10px;
+  text-align: left;
+}
+.version-item:hover,
+.version-list li.open .version-item {
+  background: var(--surface-2);
+}
+.version-item strong {
+  font-weight: 600;
+  font-size: 14px;
+}
+.version-item .muted {
+  font-size: 12px;
+}
+.version-body {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 4px 10px 12px;
+}
+.version-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.version-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+}

@@ -1,6 +1,6 @@
 # KimNotes — Báo cáo bàn giao
 
-Ngày: 20/12/2026 · Phiên bản 1.1 (nhánh `claude/kimnotes-v1.1`)
+Ngày: 20/12/2026 · Phiên bản 1.2 (nhánh `claude/kimnotes-sync`; bản 1.1 đã ở `main`) · Đang chạy tại https://kimnotes.vercel.app
 
 ## 1. Cách chạy
 
@@ -11,8 +11,9 @@ npm install
 npm run dev          # phát triển: http://localhost:5173
 npm run build        # tsc + vite build + service worker (PWA)
 npm run preview      # chạy bản build: http://localhost:4173
-npm test             # 30 unit test (vitest + fake-indexeddb)
-npm run e2e          # 35 kiểm thử Playwright (tự khởi động preview; cần build trước)
+npm test             # 48 unit test (vitest + fake-indexeddb + PGlite)
+npm run e2e          # 37 kiểm thử Playwright (tự khởi động preview và máy chủ local; cần build trước)
+npm run local        # bản build + /api/sync + /api/kim tại http://localhost:4174, dữ liệu ở .kimdata/
 ```
 
 Cài như ứng dụng: mở bản build qua HTTPS (hoặc localhost) → Safari: Chia sẻ › Thêm vào Màn hình chính; Chrome/Edge: biểu tượng Cài đặt trên thanh địa chỉ.
@@ -24,7 +25,7 @@ Cấu trúc chính:
 | `src/lib` | Mô hình dữ liệu, IndexedDB (schema v2 + migration), store, i18n vi/en/ko, bìa, mẫu giấy, PDF, sao lưu |
 | `src/editor` | Trình soạn thảo: canvas, công cụ, văn bản, ghi âm, thumbnail, xuất file, phiên lưu (undo/redo, lưu, xung đột) |
 | `src/components` | Thư viện, thanh bên, Cover Studio, tìm kiếm, cài đặt, menu/hộp thoại, hộp thoại mã PIN |
-| `api/`, `server/` | Hàm Vercel `/api/kim` (Kim AI) và phần xử lý của nó; khóa API chỉ nằm ở máy chủ |
+| `api/`, `server/` | Hàm Vercel `/api/kim` (Kim AI) và `/api/sync` (tài khoản, đồng bộ, chia sẻ, lịch sử); `server/local.ts` chạy toàn bộ tại máy |
 | `e2e/` | Kiểm thử Playwright |
 | `docs/screenshots` | 40 ảnh chụp thật (5 độ rộng × 2 giao diện × 4 màn hình) |
 | `docs/references` | 3 ảnh thiết kế đã duyệt |
@@ -36,8 +37,9 @@ Cấu trúc chính:
 | `tsc` (strict, noUnused…) | Đạt, 0 lỗi |
 | `vite build` | Đạt. Service worker precache 87 tệp (~4,1 MB) |
 | `vercel build` (chạy tại máy, bản sao sạch) | Đạt. Hàm `api/kim` được đóng gói và đã gọi thử bản build: GET/POST trả đúng mã |
-| Unit test (vitest) | **30/30 đạt** |
-| E2E Playwright | **35/35 đạt** (32 trên desktop 1440×900, 3 trên iPhone 13 giả lập) |
+| Unit test (vitest) | **48/48 đạt** (gồm 10 test máy chủ đồng bộ chạy trên Postgres nhúng PGlite) |
+| E2E Playwright | **37/37 đạt** (34 trên desktop 1440×900, 3 trên iPhone 13 giả lập; 2 test đồng bộ dùng 2–3 trình duyệt riêng biệt) |
+| `vercel build` 1.2 | Đạt. Có hai hàm `api/kim` và `api/sync`; đã gọi thử bản build của `api/sync`: không có database thì trả "chưa cấu hình", có `DATABASE_URL` thì nạp driver Neon |
 | oxlint | 0 lỗi, 37 cảnh báo (chủ yếu gợi ý của React Compiler về memo) |
 | Lỗi JS khi chụp 40 ảnh ma trận | 0 |
 
@@ -78,13 +80,13 @@ Unit test bao phủ: bỏ dấu/tiếng Việt và ánh xạ vị trí khớp; c
 
 ## 4. Trạng thái lưu và đồng bộ
 
-- **Chỉ lưu cục bộ, chưa đồng bộ.** Dữ liệu nằm trong IndexedDB (schema v2, có migration từ v1).
+- **Lưu cục bộ trước, đồng bộ khi đăng nhập.** Dữ liệu nằm trong IndexedDB (schema v3, có migration từ v1/v2). Khi đăng nhập, máy chủ đồng bộ chạy nền (mục 9).
 - **Thời điểm lưu.** Lưu sau 450 ms ngừng thao tác. Ngoài ra luôn ghi ngay khi chuyển trang hoặc tab, khi ẩn ứng dụng, khi đóng trang.
 - **Nhãn trạng thái phản ánh đúng thực tế:**
   - "Đang lưu…": đang ghi vào IndexedDB.
   - "Đã lưu trên thiết bị": ghi xong.
   - "Lỗi lưu": ghi thất bại. Bấm vào để Thử lại, xuất PDF hoặc xuất bản sao lưu. Chỉnh sửa vẫn được giữ trong bộ nhớ.
-  - Nhãn "Đang đồng bộ/Đã đồng bộ" **không bao giờ hiện**, vì chưa có máy chủ đồng bộ.
+  - Nhãn đồng bộ ở cuối thanh bên ("Đã đồng bộ 2 phút trước", "Đang đồng bộ…", "Lỗi đồng bộ", "Ngoại tuyến") **chỉ hiện khi đã đăng nhập**, và chỉ báo "Đã đồng bộ" sau khi máy chủ đã xác nhận.
 - **Hết dung lượng (QuotaExceeded).** Báo riêng, có nút thử lại và xuất. Cài đặt hiển thị dung lượng đã dùng và có nút yêu cầu lưu trữ bền vững.
 - **Nhiều tab.** Mỗi trang có số `rev`. Nếu tab khác đã lưu trước, bản của tab này được ghi thành một trang "bản xung đột" ngay sau trang gốc, nên không mất phiên bản nào. Tab không có chỉnh sửa dở sẽ tự cập nhật qua BroadcastChannel.
 - **Sao lưu/khôi phục.** Kiểm tra định dạng, JSON và tham chiếu tệp đính kèm trước khi ghi. Với sổ trùng, chọn Bỏ qua hoặc Tạo bản sao (đổi id). Ghi trong **một transaction** nên hoặc thành công toàn bộ, hoặc không thay đổi gì.
@@ -153,7 +155,6 @@ Quyền riêng tư: mọi thứ xử lý tại máy. Chỉ khi người dùng b�
 
 | Tính năng | Tình trạng | Lý do |
 |---|---|---|
-| Đồng bộ đa thiết bị, chia sẻ, lịch sử phiên bản | Chưa có | Cần máy chủ lưu dữ liệu và tài khoản người dùng (đăng nhập, phân quyền, giải quyết xung đột giữa thiết bị), chưa được cung cấp. Đã ẩn khỏi luồng chính; Cài đặt › Dịch vụ ghi "Chưa cấu hình". Hiện chuyển dữ liệu giữa thiết bị bằng Sao lưu/Khôi phục. |
 | Ghi nhanh từ màn hình bất kỳ | Alt+N / ⌥N | Ctrl+Shift+N và ⌘⇧N bị trình duyệt giữ cho cửa sổ ẩn danh nên không bắt được. Ngoài ra có trong menu "+ Tạo mới". Điện thoại có thêm "Chụp ảnh". |
 | Ảo hóa trang | Một phần | Trang ngoài vùng nhìn không vẽ nội dung (giấy, PDF, nét). Thumbnail được tạo khi cuộn tới. Khung trang vẫn có trong DOM. |
 | Face ID / Touch ID trên máy thật | Chưa thử | Chỉ kiểm tra được luồng PIN trong trình duyệt giả lập; WebAuthn cần thử trên iPhone/iPad/Mac thật. |
@@ -165,4 +166,42 @@ Quyền riêng tư: mọi thứ xử lý tại máy. Chỉ khi người dùng b�
 - **Toạ độ.** Đối tượng lưu theo toạ độ trang (px ở 96 dpi), tách biệt khỏi nền giấy hoặc PDF. Thu phóng chỉ tác động lúc hiển thị.
 - **Undo.** Mỗi nét là một bước undo. Undo tách riêng theo từng sổ.
 - **Mã nguồn.** GitHub `sally-s412/Kimnotes`. Bản 1.0 ở `claude/kimnotes-v1`; bản 1.1 đã gộp vào `main` (nhánh làm việc: `claude/kimnotes-v1.1`).
-- **Triển khai.** `vercel.json` cấu hình build Vite và header; hàm `api/kim.ts` chạy tối đa 60 giây.
+- **Triển khai.** `vercel.json` cấu hình build Vite và header; hàm `api/kim.ts` chạy tối đa 60 giây, `api/sync.ts` tối đa 30 giây (gộp mọi thao tác vào một hàm vì gói Hobby giới hạn 12 hàm). Bản đang chạy: https://kimnotes.vercel.app.
+
+## 9. Đồng bộ đa thiết bị, chia sẻ, lịch sử phiên bản (1.2)
+
+### 9a. Bật trên Vercel (khoảng 5 phút)
+
+1. Vercel › Project `kimnotes` › tab **Storage** › **Create Database** › chọn **Neon** (Postgres, có gói miễn phí) › Connect vào project. Vercel tự thêm biến `DATABASE_URL` (và `POSTGRES_URL`).
+2. Tùy chọn: thêm biến `KIM_SIGNUP_CODE` = một mã mời. Khi có biến này, chỉ người biết mã mới tạo được tài khoản. **Nên đặt** nếu không muốn người lạ đăng ký và dùng database của bạn.
+3. **Redeploy**. Bảng dữ liệu được tạo tự động ở lần gọi đầu tiên.
+4. Kiểm tra: mở https://kimnotes.vercel.app › Cài đặt. Mục "Tài khoản & đồng bộ" hiện form đăng nhập, và Dịch vụ › Đồng bộ ghi "Sẵn sàng".
+
+Khi chưa có database, mọi thứ về tài khoản, chia sẻ và lịch sử **bị ẩn**; Cài đặt ghi rõ "Máy chủ đồng bộ chưa được cấu hình (cần DATABASE_URL)". Ứng dụng vẫn chạy đầy đủ trên thiết bị như 1.1.
+
+### 9b. Cách hoạt động
+
+| Phần | Chi tiết |
+|---|---|
+| Tài khoản | Email + mật khẩu (≥ 8 ký tự, băm scrypt N=2¹⁵, có salt). Phiên đăng nhập là cookie `HttpOnly`, `Secure`, `SameSite=Lax`, hạn 90 ngày; máy chủ chỉ lưu mã băm SHA-256 của phiên. Sai mật khẩu 5 lần thì khóa 15 phút. Mọi yêu cầu ghi phải có header `x-kim-sync` (chặn CSRF). Có đổi mật khẩu (đăng xuất các thiết bị khác), đăng xuất, xóa tài khoản (xóa toàn bộ dữ liệu trên máy chủ, giữ dữ liệu trên thiết bị). |
+| Đồng bộ | Vẫn lưu vào máy trước. Khi đăng nhập: các sổ đang có trên thiết bị được tải lên. Sau đó tự đồng bộ 3 giây sau mỗi lần sửa, mỗi 20 giây khi ứng dụng đang mở, khi quay lại ứng dụng và khi có mạng lại. Đồng bộ thư mục, sổ, trang, ghi âm, ảnh/PDF (chia khối 1 MB), và mã PIN sổ riêng tư (không đồng bộ Face ID/Touch ID, vì gắn với từng máy). Nhiều tab trên cùng trình duyệt dùng chung một lượt đồng bộ (Web Locks). |
+| Xung đột | Không mất dữ liệu. Một trang bị sửa trên hai thiết bị trước khi đồng bộ: bản của thiết bị kia giữ vị trí trang, bản của thiết bị này thành trang "(bản xung đột)" ngay sau đó. Thứ tự trang của sổ được gộp (trang thêm ở hai nơi đều giữ, trang xóa ở một nơi thì bỏ). Thư mục và thông tin sổ: lần ghi sau cùng thắng. Bị xóa ở máy này nhưng vừa sửa ở máy kia thì giữ bản đã sửa. |
+| Chia sẻ | Menu của sổ (hoặc "…" trong trình soạn thảo) › **Chia sẻ**. Mời theo email với quyền **Có thể sửa** hoặc **Chỉ xem**; đổi quyền hoặc gỡ quyền bất cứ lúc nào. Người được mời đăng nhập đúng email đó sẽ thấy sổ (biểu tượng hai người trong thư viện). Người sửa được thêm/sửa/xóa trang, đổi tên và thứ tự trang; nơi đặt sổ, ghim, yêu thích, nhãn, thùng rác là của riêng từng người. Người chỉ xem mở sổ ở chế độ đọc. Chỉ chủ sổ mới xóa được sổ. Sổ riêng tư không chia sẻ được. |
+| Link chỉ xem | Trong hộp Chia sẻ › **Tạo link**. Ai có link đều xem được (không cần tài khoản), trang được vẽ tại trình duyệt của người xem và **không ghi gì vào thư viện của họ**. Máy chủ chỉ lưu mã băm của link, nên link chỉ hiện một lần; tạo link mới hoặc **Thu hồi link** thì link cũ hết hiệu lực ngay. |
+| Lịch sử phiên bản | Menu "…" trong trình soạn thảo › **Lịch sử phiên bản**. Mỗi khi một trang đã đồng bộ bị ghi đè, máy chủ giữ lại trạng thái cũ (tối đa 10 phút một bản, 100 bản mỗi trang), kèm thời gian và người sửa. Bấm để xem trước, **Khôi phục bản này** để đưa trang về bản đó. Khôi phục là một thao tác bình thường: bấm Hoàn tác (Ctrl/⌘+Z) để quay lại. |
+
+### 9c. Quyền riêng tư và giới hạn
+
+- **Người dùng khác không xem được dữ liệu của bạn.** Mỗi tài khoản chỉ nhận dữ liệu của mình và các sổ được chia sẻ với mình; máy chủ kiểm tra quyền ở từng yêu cầu (có test cho việc người lạ đọc/sửa sổ người khác, người chỉ xem cố sửa, người bị gỡ quyền). Người dùng chung một trình duyệt/máy thì thấy dữ liệu trên máy đó: dùng sổ riêng tư.
+- **Không mã hóa đầu-cuối.** Dữ liệu trên máy chủ (cả sổ riêng tư) được lưu dạng thường trong database Neon của bạn: người quản trị database đọc được. Điều này được ghi rõ trong Cài đặt.
+- Giới hạn của gói miễn phí Neon: 0,5 GB. Ảnh/PDF lớn tốn dung lượng nhất (lưu base64, tăng khoảng 33%).
+- Một trang lớn hơn khoảng 3,4 MB (dữ liệu JSON của trang) không đồng bộ được, do Vercel giới hạn 4,5 MB mỗi yêu cầu. Cài đặt ghi số mục không đồng bộ được. Tệp đính kèm tối đa 200 MB.
+- Sửa cùng lúc là theo lượt (đồng bộ vài giây một lần), không phải con trỏ của nhiều người trên cùng một trang theo thời gian thực.
+- Xóa sổ khỏi thiết bị của người được chia sẻ không rời khỏi chia sẻ: sổ có thể quay lại khi chủ sổ sửa. Muốn rời hẳn thì nhờ chủ sổ gỡ quyền.
+
+### 9d. Đã kiểm tra những gì
+
+- Máy chủ: 10 unit test trên Postgres nhúng (PGlite), cùng câu lệnh SQL như Neon. Bao gồm: đăng ký/đăng nhập/khóa tài khoản, CSRF, mã mời, xung đột rev, phân quyền chủ/sửa/xem/người lạ, xóa sổ lan sang trang, link xem và thu hồi, lịch sử 10 phút, tệp chia khối, xóa tài khoản.
+- Client: 7 unit test cho chữ ký thay đổi, gộp thứ tự trang, trường riêng của sổ được chia sẻ, PIN không mang Face ID.
+- E2E với máy chủ thật chạy tại máy (`server/local.ts`), mỗi "thiết bị" là một trình duyệt riêng: hai máy cùng tài khoản sửa qua lại, cùng sửa một trang khi chưa đồng bộ (giữ cả hai bản ở cả hai máy); mời người sửa, người đó sửa và chủ sổ nhận được; link xem mở được rồi bị thu hồi; đổi sang chỉ xem thì trình soạn thảo thành chỉ đọc; lịch sử phiên bản khôi phục rồi hoàn tác.
+- **Chưa thử với database Neon thật**, vì phiên làm việc này không có database. Bản `vercel build` đã nạp đúng driver Neon. Sau khi kết nối Neon (mục 9a), nên thử: đăng nhập trên máy tính và điện thoại, sửa một trang ở mỗi bên.

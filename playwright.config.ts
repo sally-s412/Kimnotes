@@ -18,11 +18,19 @@ export default defineConfig({
     serviceWorkers: 'block',
     launchOptions: { executablePath },
   },
-  webServer: {
-    command: 'npx vite preview --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    reuseExistingServer: true,
-  },
+  webServer: [
+    {
+      command: 'npx vite preview --port 4173 --strictPort',
+      url: 'http://localhost:4173',
+      reuseExistingServer: true,
+    },
+    {
+      // the app plus /api/sync on a throwaway embedded Postgres, for e2e/sync.spec.ts
+      command: 'npx tsx server/local.ts --port 4174 --memory',
+      url: 'http://localhost:4174/api/sync?op=status',
+      reuseExistingServer: true,
+    },
+  ],
   projects: [
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } }, testIgnore: /mobile\.spec/ },
     { name: 'phone', use: { ...devices['iPhone 13'], browserName: 'chromium', defaultBrowserType: 'chromium' }, testMatch: /mobile\.spec/ },

@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
-    "check": "tsc -b && vitest run"
+    "check": "tsc -b && vitest run",
+    "local": "tsx server/local.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

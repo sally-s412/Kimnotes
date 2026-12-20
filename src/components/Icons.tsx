@@ -118,3 +118,6 @@ export const IcCheckbox = (p: P) => <I {...p}><rect x="4" y="4" width="16" heigh
 export const IcArrowUp = (p: P) => <I {...p}><path d="M12 19V5M6 11l6-6 6 6" /></I>;
 export const IcArrowDown = (p: P) => <I {...p}><path d="M12 5v14M6 13l6 6 6-6" /></I>;
 export const IcSpark = (p: P) => <I {...p}><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z" /><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" /></I>;
+export const IcCloud = (p: P) => <I {...p}><path d="M7.5 18.5h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 9.6a4.5 4.5 0 0 0 .5 8.9z" /></I>;
+export const IcUsers = (p: P) => <I {...p}><circle cx="9" cy="8.5" r="3.2" /><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" /><path d="M15.5 5.6a3 3 0 0 1 0 5.8M17.5 14.3c1.6.6 2.7 2.2 3 4.7" /></I>;
+export const IcHistory = (p: P) => <I {...p}><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9" /><path d="M4.5 4.5V9H9" /><path d="M12 8v4.2l2.8 1.8" /></I>;

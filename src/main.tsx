@@ -20,14 +20,15 @@ import './styles/doc.css';
 import App from './App';
 import { initApp, t, toast } from './lib/store';
 import { registerSW } from 'virtual:pwa-register';
+import { ViewerApp } from './components/Viewer';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// a share link opens a read-only viewer that leaves the visitor's own library untouched
+const viewToken = /^#\/view\/([\w-]{20,})/.exec(location.hash)?.[1];
+if (viewToken) window.addEventListener('hashchange', () => location.reload());
 
-void initApp().catch((e) => {
+createRoot(document.getElementById('root')!).render(<StrictMode>{viewToken ? <ViewerApp token={viewToken} /> : <App />}</StrictMode>);
+
+if (!viewToken) void initApp().catch((e) => {
   console.error(e);
   const root = document.getElementById('root')!;
   root.innerHTML = '';

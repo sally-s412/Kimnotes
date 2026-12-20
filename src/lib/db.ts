@@ -3,7 +3,7 @@ import type { Asset, Folder, Notebook, Page, PageText, Recording, Settings } fro
 
 export const DB_NAME = 'kimnotes';
 /** Bump when the object stores change; add a step in `upgrade`. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 interface KimDB extends DBSchema {
   meta: { key: string; value: unknown };
@@ -13,10 +13,27 @@ interface KimDB extends DBSchema {
   assets: { key: string; value: Asset };
   recordings: { key: string; value: Recording; indexes: { byNotebook: string } };
   pageText: { key: string; value: PageText; indexes: { byNotebook: string } };
+  /** what the sync server last confirmed for each item (see lib/sync.ts) */
+  sync: { key: string; value: SyncRecord; indexes: { byNotebook: string } };
 }
 
-export type StoreName = 'meta' | 'folders' | 'notebooks' | 'pages' | 'assets' | 'recordings' | 'pageText';
-export const ALL_STORES: StoreName[] = ['meta', 'folders', 'notebooks', 'pages', 'assets', 'recordings', 'pageText'];
+export interface SyncRecord {
+  /** `${kind}:${id}` */
+  key: string;
+  kind: string;
+  id: string;
+  /** notebook the item belongs to ('' for folders/prefs) */
+  nb: string;
+  /** server revision this device last saw */
+  rev: number;
+  /** signature of the local copy that matches `rev` */
+  sig: string;
+  /** set when the server refused this version; retried only after a new local change */
+  err?: string;
+}
+
+export type StoreName = 'meta' | 'folders' | 'notebooks' | 'pages' | 'assets' | 'recordings' | 'pageText' | 'sync';
+export const ALL_STORES: StoreName[] = ['meta', 'folders', 'notebooks', 'pages', 'assets', 'recordings', 'pageText', 'sync'];
 
 let dbp: Promise<IDBPDatabase<KimDB>> | null = null;
 
@@ -50,6 +67,11 @@ export function db(): Promise<IDBPDatabase<KimDB>> {
               return cur.continue().then(step);
             });
           }
+        }
+        // v3: multi-device sync state
+        if (oldVersion < 3) {
+          const sy = d.createObjectStore('sync', { keyPath: 'key' });
+          sy.createIndex('byNotebook', 'nb');
         }
       },
       blocked() {
@@ -105,8 +127,13 @@ export async function getPage(id: string) {
 export async function putAsset(a: Asset) {
   await (await db()).put('assets', a);
 }
+/** Assets held only in memory (the read-only link viewer never writes to the visitor's library). */
+const memoryAssets = new Map<string, Asset>();
+export function provideMemoryAsset(a: Asset) {
+  memoryAssets.set(a.id, a);
+}
 export async function getAsset(id: string) {
-  return (await db()).get('assets', id);
+  return memoryAssets.get(id) ?? (await db()).get('assets', id);
 }
 
 /** Create a notebook together with its first pages atomically. */

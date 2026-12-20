@@ -69,6 +69,8 @@ export interface Notebook {
   trashedAt?: number | null;
   /** private: hidden until unlocked with the PIN / device authenticator */
   locked?: boolean;
+  /** set on notebooks someone else owns and shared with this account */
+  shared?: { role: 'editor' | 'viewer'; ownerEmail: string | null };
 }
 
 export interface PageBackgroundPdf {

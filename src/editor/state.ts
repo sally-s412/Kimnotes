@@ -30,7 +30,7 @@ export interface EditorState {
   thumbs: boolean;
   readMode: boolean;
   focus: boolean;
-  panel: null | 'outline' | 'trash' | 'audio' | 'kim';
+  panel: null | 'outline' | 'trash' | 'audio' | 'kim' | 'history';
   side: { notebookId: string; split: number; mobileTab: 'main' | 'side' } | null;
   stickyColor: string;
   /** playback: strokes recorded after `playT` (ms) are dimmed */

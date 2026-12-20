@@ -6,6 +6,7 @@ import { DialogHost, MenuHost, PickerHost, ToastHost } from './components/Overla
 import { SearchPanel } from './components/SearchPanel';
 import { CoverStudio } from './components/CoverStudio';
 import { LockHost } from './components/LockDialog';
+import { ShareHost } from './components/ShareDialog';
 import { IcCloudOff } from './components/Icons';
 import { LogoMark } from './components/Logo';
 
@@ -134,6 +135,7 @@ export default function App() {
       <MenuHost />
       <DialogHost />
       <LockHost />
+      <ShareHost />
       <ToastHost />
     </div>
   );

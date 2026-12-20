@@ -115,6 +115,8 @@ export async function tracked<T>(p: Promise<T>): Promise<T> {
     const r = await p;
     pending--;
     if (pending === 0) set({ save: 'saved', saveError: undefined });
+    // the sync engine (when signed in) sends local changes after a short pause
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('kim:local-change'));
     return r;
   } catch (e) {
     pending--;
@@ -228,6 +230,7 @@ export async function initApp() {
   }
   set({ ready: true });
   installAutoRelock();
+  void import('./sync').then((m) => m.startSync()).catch((e) => console.warn('sync unavailable', e));
   void import('./kim').then((m) => {
     void m.checkKim();
     window.addEventListener('online', () => void m.checkKim());
