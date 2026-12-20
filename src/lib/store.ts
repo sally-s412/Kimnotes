@@ -71,6 +71,8 @@ interface State {
   studio: StudioReq | null;
   searchOpen: boolean;
   createMenuOpen: boolean;
+  /** quick text capture sheet */
+  composeOpen: boolean;
   /** request the editor to jump to a page after opening */
   jump: { notebookId: string; pageId: string; query?: string; nonce: number } | null;
   sidebarCollapsed: boolean;
@@ -90,6 +92,7 @@ export const useApp = create<State>(() => ({
   studio: null,
   searchOpen: false,
   createMenuOpen: false,
+  composeOpen: false,
   jump: null,
   sidebarCollapsed: false,
   mobileNavOpen: false,

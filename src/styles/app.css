@@ -171,16 +171,19 @@ button {
 [data-theme='dark'] .aurora {
   display: block;
 }
-.aurora svg {
+.aurora img {
   position: absolute;
   width: 140%;
   height: 120%;
   left: -20%;
   top: -10%;
+  object-fit: cover;
+  user-select: none;
 }
 .aurora .drift {
   animation: drift 38s ease-in-out infinite alternate;
   transform-origin: 60% 30%;
+  will-change: transform;
 }
 .aurora.editor-mode .drift {
   animation: none;
@@ -1240,7 +1243,7 @@ button {
     padding: calc(6px + var(--safe-t)) 10px 4px;
   }
   .lib {
-    padding: 8px 16px calc(90px + var(--safe-b));
+    padding: 8px 16px calc(160px + var(--safe-b));
   }
   .lib-title {
     font-size: 30px;
@@ -1779,4 +1782,141 @@ button {
 }
 .login-lang {
   background: var(--surface);
+}
+
+/* Phones and tablets: no moving background and no live blur. Frosted panels re-blur whatever
+   is behind them on every scroll frame, which is what made the app feel heavy on iPhone. */
+@media (hover: none) and (pointer: coarse) {
+  .aurora .drift {
+    animation: none;
+    will-change: auto;
+  }
+  [data-theme='dark'] {
+    --glass: rgba(9, 38, 106, 0.9);
+    --glass-strong: rgba(8, 34, 98, 0.96);
+  }
+  *,
+  *::before,
+  *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* ───────── quick text capture ───────── */
+.compose-fab {
+  gap: 6px;
+}
+.compose-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(8, 18, 40, 0.38);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 9vh 16px 16px;
+  animation: fade 0.15s;
+}
+.compose {
+  width: min(680px, 100%);
+  max-height: min(78vh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: pop 0.16s var(--ease);
+}
+[data-theme='dark'] .compose {
+  background: var(--app-bg);
+}
+.compose-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 6px;
+}
+.compose-top strong {
+  flex: 1;
+  font-size: 15px;
+}
+.compose-text {
+  flex: 1;
+  min-height: 260px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.55;
+  padding: 8px 22px 16px;
+}
+.compose-text::placeholder {
+  color: var(--muted);
+}
+.compose-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px 10px 22px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.compose-foot .btn {
+  gap: 6px;
+}
+@media (max-width: 760px) {
+  .lib-head .compose-fab {
+    position: fixed;
+    right: 18px;
+    bottom: calc(88px + var(--safe-b));
+    z-index: 20;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border-radius: 999px;
+    justify-content: center;
+    box-shadow: var(--shadow-lg);
+    background: var(--surface);
+    color: var(--primary);
+  }
+  [data-theme='dark'] .lib-head .compose-fab {
+    background: #0b2f86;
+    color: #fff;
+  }
+  .lib-head .compose-fab span {
+    display: none;
+  }
+  /* full screen on phones: the keyboard takes the bottom half */
+  .compose-scrim {
+    padding: 0;
+    align-items: stretch;
+  }
+  .compose {
+    width: 100%;
+    max-height: none;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+    padding-top: var(--safe-t);
+  }
+  .compose-text {
+    font-size: 17px;
+    padding: 6px 18px 12px;
+  }
+  .compose-foot {
+    padding-bottom: calc(10px + var(--safe-b));
+  }
+}
+@media (hover: none) and (pointer: coarse) {
+  .compose-foot .muted {
+    display: none;
+  }
 }

@@ -278,7 +278,7 @@ export function textToBlocks(text: string): DocBlock[] {
     const t = line.trim();
     let m: RegExpMatchArray | null;
     if ((m = t.match(/^(#{1,3})\s+(.*)$/))) out.push(newBlock(`h${m[1].length}` as DocBlockType, { html: escapeHtml(m[2]) }));
-    else if ((m = t.match(/^[-*•]\s+\[( |x)\]\s+(.*)$/i))) out.push(newBlock('check', { html: escapeHtml(m[2]), checked: m[1] !== ' ', indent }));
+    else if ((m = t.match(/^(?:[-*•]\s+)?\[( |x)?\]\s+(.*)$/i))) out.push(newBlock('check', { html: escapeHtml(m[2]), checked: !!m[1] && m[1] !== ' ', indent }));
     else if ((m = t.match(/^[-*•]\s+(.*)$/))) out.push(newBlock('li', { html: escapeHtml(m[1]), indent }));
     else if ((m = t.match(/^\d+[.)]\s+(.*)$/))) out.push(newBlock('ol', { html: escapeHtml(m[1]), indent }));
     else if ((m = t.match(/^>\s?(.*)$/))) out.push(newBlock('quote', { html: escapeHtml(m[1]) }));

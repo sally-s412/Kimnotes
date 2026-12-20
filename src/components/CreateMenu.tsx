@@ -1,26 +1,85 @@
-import { createFolder, quickNote, useApp, useT } from '../lib/store';
-import { closeMenu, showMenu } from '../lib/ui';
-import { createDocument, createWhiteboard, importPdfFlow, photoNote } from '../lib/importers';
-import { IcBoard, IcBolt, IcBook, IcCamera, IcDoc, IcFolder, IcPdf, IcPlus } from './Icons';
+import { createFolder, quickNote, useApp, useT } from "../lib/store";
+import { openCompose } from "./QuickCompose";
+import { closeMenu, showMenu } from "../lib/ui";
+import {
+  createDocument,
+  createWhiteboard,
+  importPdfFlow,
+  photoNote,
+} from "../lib/importers";
+import {
+  IcBoard,
+  IcBolt,
+  IcBook,
+  IcCamera,
+  IcDoc,
+  IcFolder,
+  IcPdf,
+  IcPen,
+  IcPlus,
+} from "./Icons";
 
 export function isTouchDevice() {
-  return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(pointer: coarse)").matches
+  );
 }
 
 function CreateGrid({ folderId }: { folderId: string | null }) {
   const t = useT();
-  const mod = navigator.platform.toLowerCase().includes('mac') ? '⌥' : 'Alt+';
+  const mod = navigator.platform.toLowerCase().includes("mac") ? "⌥" : "Alt+";
   const items = [
-    { ic: <IcBolt />, label: t('quickNote'), sub: `${mod}N`, run: () => void quickNote() },
-    { ic: <IcBook />, label: t('notebook'), sub: t('newNotebook'), run: () => useApp.setState({ studio: { mode: 'create', folderId } }) },
-    { ic: <IcFolder />, label: t('folder'), sub: t('newFolder'), run: () => void createFolder(folderId) },
-    { ic: <IcPdf />, label: t('importPdf'), sub: 'PDF', run: () => void importPdfFlow(folderId) },
-    { ic: <IcDoc />, label: t('document'), sub: t('newDocument'), run: () => void createDocument(folderId) },
-    { ic: <IcBoard />, label: t('whiteboard'), sub: '∞', run: () => void createWhiteboard(folderId) },
-    ...(isTouchDevice() ? [{ ic: <IcCamera />, label: t('takePhoto'), sub: '', run: () => void photoNote() }] : []),
+    { ic: <IcBolt />, label: t("quickNote"), sub: `${mod}N`, run: openCompose },
+    {
+      ic: <IcPen />,
+      label: t("quickHandwrite"),
+      sub: "",
+      run: () => void quickNote(),
+    },
+    {
+      ic: <IcBook />,
+      label: t("notebook"),
+      sub: t("newNotebook"),
+      run: () => useApp.setState({ studio: { mode: "create", folderId } }),
+    },
+    {
+      ic: <IcFolder />,
+      label: t("folder"),
+      sub: t("newFolder"),
+      run: () => void createFolder(folderId),
+    },
+    {
+      ic: <IcPdf />,
+      label: t("importPdf"),
+      sub: "PDF",
+      run: () => void importPdfFlow(folderId),
+    },
+    {
+      ic: <IcDoc />,
+      label: t("document"),
+      sub: t("newDocument"),
+      run: () => void createDocument(folderId),
+    },
+    {
+      ic: <IcBoard />,
+      label: t("whiteboard"),
+      sub: "∞",
+      run: () => void createWhiteboard(folderId),
+    },
+    ...(isTouchDevice()
+      ? [
+          {
+            ic: <IcCamera />,
+            label: t("takePhoto"),
+            sub: "",
+            run: () => void photoNote(),
+          },
+        ]
+      : []),
   ];
   return (
-    <div className="create-grid" role="menu" aria-label={t('createNew')}>
+    <div className="create-grid" role="menu" aria-label={t("createNew")}>
       {items.map((it) => (
         <button
           key={it.label}
@@ -43,8 +102,31 @@ function CreateGrid({ folderId }: { folderId: string | null }) {
 export function CreateButton({ folderId }: { folderId: string | null }) {
   const t = useT();
   return (
-    <button className="btn btn-primary create-btn" aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, null, <CreateGrid folderId={folderId} />, t('createNew'))}>
-      <IcPlus size={20} /> {t('createNew')}
-    </button>
+    <>
+      {/* one tap to start typing: on phones this floats above "New" */}
+      <button
+        className="btn compose-fab"
+        onClick={openCompose}
+        aria-label={t("quickNote")}
+        title={t("quickNote")}
+        data-testid="compose-fab"
+      >
+        <IcBolt size={20} /> <span>{t("quickNote")}</span>
+      </button>
+      <button
+        className="btn btn-primary create-btn"
+        aria-haspopup="menu"
+        onClick={(e) =>
+          showMenu(
+            e.currentTarget,
+            null,
+            <CreateGrid folderId={folderId} />,
+            t("createNew"),
+          )
+        }
+      >
+        <IcPlus size={20} /> {t("createNew")}
+      </button>
+    </>
   );
 }

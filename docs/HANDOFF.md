@@ -220,3 +220,28 @@ Khi chưa có database, mọi thứ về tài khoản, chia sẻ và lịch sử
 - Client: 7 unit test cho chữ ký thay đổi, gộp thứ tự trang, trường riêng của sổ được chia sẻ, PIN không mang Face ID.
 - E2E với máy chủ thật chạy tại máy (`server/local.ts`), mỗi "thiết bị" là một trình duyệt riêng: màn đăng nhập hiện trước thư viện, đăng xuất xóa sạch thiết bị và đăng nhập lại lấy về đủ sổ; hai máy cùng tài khoản sửa qua lại, cùng sửa một trang khi chưa đồng bộ (giữ cả hai bản ở cả hai máy); mời người sửa, người đó sửa và chủ sổ nhận được; link xem mở được rồi bị thu hồi; đổi sang chỉ xem thì trình soạn thảo thành chỉ đọc; lịch sử phiên bản khôi phục rồi hoàn tác.
 - **Chưa thử với database Neon thật**, vì phiên làm việc này không có database. Bản `vercel build` đã nạp đúng driver Neon. Sau khi kết nối Neon (mục 9a), nên thử: đăng nhập trên máy tính và điện thoại, sửa một trang ở mỗi bên.
+
+## 10. Gõ chữ nhanh và hiệu năng trên điện thoại (1.4)
+
+### 10a. Ghi nhanh bằng bàn phím
+
+| Cách mở | Máy tính: **Alt+N** (⌥N trên Mac) hoặc nút **Ghi nhanh** cạnh "Tạo mới". Điện thoại: nút tròn hình tia chớp phía trên "Tạo mới". |
+|---|---|
+| Cách dùng | Khung mở ra là gõ được ngay (điện thoại: toàn màn hình, bàn phím bật lên). **Dòng đầu là tiêu đề**. Dòng bắt đầu bằng `-` thành danh sách, `[]` thành việc cần làm (ô tích), `#` thành tiêu đề. |
+| Lưu | Nút **Lưu** hoặc **Ctrl/⌘+Enter**. Ghi chú thành một "Văn bản" trong thư viện (trong thư mục đang mở), có thông báo kèm nút Mở. Ctrl/⌘+Shift+Enter: lưu rồi mở luôn. |
+| Không mất chữ | Bản nháp được lưu trên thiết bị trong lúc gõ. Đóng khung (Esc, nút X) hay tắt ứng dụng thì mở lại vẫn còn. |
+| Viết tay | Nút **Viết tay** trong khung (hoặc "Ghi nhanh viết tay" trong "Tạo mới") mở trang trống trong sổ "Ghi chú nhanh" như trước. |
+
+### 10b. Gõ chữ trong sổ viết tay
+
+- Máy tính: trong một trang, nhấn **Enter** là có ô chữ ngay dưới nội dung cuối của trang, gõ luôn. Nhấn Enter tiếp lần nữa sau khi xong (Esc) để thêm đoạn mới bên dưới. Trang đầy thì tự sang trang mới.
+- Điện thoại/máy tính bảng: chọn công cụ **Chữ (T)** là mở ô chữ như trên, không cần chạm chọn chỗ (chạm vào chỗ khác trên trang vẫn đặt ô chữ ở đó như cũ). Chữ được phóng to đủ đọc khi trang đang thu nhỏ vừa màn hình. Thanh định dạng tự chuyển xuống dưới ô chữ khi ô ở sát mép trên, không che chữ đang gõ.
+
+### 10c. Giảm lag trên điện thoại
+
+Nguyên nhân chính: nền "aurora" của giao diện tối là hình SVG có làm mờ (Gaussian blur) lớn, được vẽ lại liên tục khi chuyển động; các khung kính mờ (`backdrop-filter`) phía trên phải làm mờ lại mỗi khung hình khi cuộn. Safari trên iPhone/iPad xử lý việc này rất nặng.
+
+- Aurora giờ là ảnh được vẽ một lần; chuyển động (trên máy tính) chỉ dịch ảnh đó.
+- Trên thiết bị cảm ứng không có chuột: tắt chuyển động nền và toàn bộ hiệu ứng kính mờ, thay bằng nền đặc gần giống màu cũ.
+
+Đã kiểm tra: đo trên Chromium giả lập iPhone 13 với CPU chậm 6 lần (không thấy tác vụ dài khi cuộn thư viện/sổ) và e2e cho khung ghi nhanh trên máy tính và điện thoại, Enter để gõ trong sổ. **Chưa đo trên iPhone thật**; trình giả lập không tái hiện được chi phí làm mờ của Safari, nên hãy thử cuộn thư viện và Cài đặt ở giao diện tối trên điện thoại sau khi cập nhật.

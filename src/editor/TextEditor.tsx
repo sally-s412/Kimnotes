@@ -265,7 +265,7 @@ export function TextEditor({ session, pageId, obj, zoom, before }: { session: Do
   const s = zoom;
   return (
     <>
-      <div className="fmt-bar" style={{ left: obj.x * s, top: Math.max(0, obj.y * s - 54) }} onPointerDown={(e) => e.preventDefault()} role="toolbar" aria-label={t('text')}>
+      <div className="fmt-bar" style={{ left: obj.x * s, top: obj.y * s >= 54 ? obj.y * s - 54 : (obj.y + obj.h) * s + 8 }} onPointerDown={(e) => e.preventDefault()} role="toolbar" aria-label={t('text')}>
         <button className="icon-btn sm" title={t('heading1')} aria-label={t('heading1')} onClick={() => setBlockType('h1')}><IcHeading size={18} /></button>
         <button className="icon-btn sm" title={t('heading2')} aria-label={t('heading2')} onClick={() => setBlockType('h2')} style={{ fontWeight: 700, fontSize: 13 }}>H2</button>
         <button className="icon-btn sm" title={t('bullet')} aria-label={t('bullet')} onClick={() => setBlockType('li')}><IcList size={18} /></button>

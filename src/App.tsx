@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { quickNote, t, useApp, useT } from './lib/store';
+import { t, useApp, useT } from './lib/store';
 import { Sidebar } from './components/Sidebar';
 import { LibraryView } from './components/Library';
 import { DialogHost, MenuHost, PickerHost, ToastHost } from './components/Overlays';
@@ -11,6 +11,7 @@ import { LoginScreen } from './components/Login';
 import { knownConfigured, useSync } from './lib/sync';
 import { IcCloudOff } from './components/Icons';
 import { LogoMark } from './components/Logo';
+import { openCompose, QuickCompose } from './components/QuickCompose';
 
 const SettingsView = lazy(() => import('./components/Settings').then((m) => ({ default: m.SettingsView })));
 const EditorView = lazy(() => import('./editor/EditorView').then((m) => ({ default: m.EditorView })));
@@ -34,6 +35,14 @@ function useResolvedTheme() {
 }
 
 /** Sapphire light streak. Pure SVG, slow drift; paused when the tab is hidden or in the editor. */
+/*
+ * The aurora is an SVG with large Gaussian blurs. Drawn inline and animated, browsers (Safari
+ * on iPhone/iPad especially) re-run the blur every frame, and every frosted panel above it
+ * re-blurs too. As an <img> it is rasterized once and the drift only moves a bitmap.
+ */
+const AURORA_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 900" preserveAspectRatio="xMidYMid slice"><defs><filter id="b" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="46"/></filter><filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14"/></filter><linearGradient id="a" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#076DD2" stop-opacity="0"/><stop offset=".45" stop-color="#3C93F0" stop-opacity=".75"/><stop offset=".7" stop-color="#A9DEFF" stop-opacity=".9"/><stop offset="1" stop-color="#0748BC" stop-opacity="0"/></linearGradient><linearGradient id="c" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#A9DEFF" stop-opacity="0"/><stop offset=".55" stop-color="#E6F6FF" stop-opacity=".85"/><stop offset="1" stop-color="#A9DEFF" stop-opacity="0"/></linearGradient></defs><ellipse cx="760" cy="250" rx="620" ry="110" fill="url(#a)" filter="url(#b)" transform="rotate(-9 760 250)"/><ellipse cx="820" cy="240" rx="430" ry="22" fill="url(#c)" filter="url(#s)" transform="rotate(-9 820 240)"/><ellipse cx="1180" cy="120" rx="260" ry="160" fill="#0748BC" opacity=".55" filter="url(#b)"/><ellipse cx="300" cy="700" rx="380" ry="200" fill="#076DD2" opacity=".18" filter="url(#b)"/></svg>`;
+const AURORA_SRC = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(AURORA_SVG)}`;
+
 function Aurora({ editor }: { editor: boolean }) {
   const [hidden, setHidden] = useState(document.hidden);
   useEffect(() => {
@@ -43,33 +52,7 @@ function Aurora({ editor }: { editor: boolean }) {
   }, []);
   return (
     <div className={`aurora ${editor ? 'editor-mode' : ''} ${hidden ? 'paused' : ''}`} aria-hidden="true">
-      <svg viewBox="0 0 1400 900" preserveAspectRatio="xMidYMid slice">
-        <defs>
-          <filter id="au-blur" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="46" />
-          </filter>
-          <filter id="au-soft" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="14" />
-          </filter>
-          <linearGradient id="au-a" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#076DD2" stopOpacity="0" />
-            <stop offset=".45" stopColor="#3C93F0" stopOpacity=".75" />
-            <stop offset=".7" stopColor="#A9DEFF" stopOpacity=".9" />
-            <stop offset="1" stopColor="#0748BC" stopOpacity="0" />
-          </linearGradient>
-          <linearGradient id="au-b" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#A9DEFF" stopOpacity="0" />
-            <stop offset=".55" stopColor="#E6F6FF" stopOpacity=".85" />
-            <stop offset="1" stopColor="#A9DEFF" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <g className="drift">
-          <ellipse cx="760" cy="250" rx="620" ry="110" fill="url(#au-a)" filter="url(#au-blur)" transform="rotate(-9 760 250)" />
-          <ellipse cx="820" cy="240" rx="430" ry="22" fill="url(#au-b)" filter="url(#au-soft)" transform="rotate(-9 820 240)" />
-          <ellipse cx="1180" cy="120" rx="260" ry="160" fill="#0748BC" opacity=".55" filter="url(#au-blur)" />
-          <ellipse cx="300" cy="700" rx="380" ry="200" fill="#076DD2" opacity=".18" filter="url(#au-blur)" />
-        </g>
-      </svg>
+      <img className="drift" src={AURORA_SRC} alt="" decoding="async" draggable={false} />
     </div>
   );
 }
@@ -89,6 +72,7 @@ export default function App() {
   const online = useApp((s) => s.online);
   const studio = useApp((s) => s.studio);
   const searchOpen = useApp((s) => s.searchOpen);
+  const composeOpen = useApp((s) => s.composeOpen);
   const lang = useApp((s) => s.settings.lang);
   const sideHidden = useApp((s) => s.sidebarCollapsed);
   // with accounts on this deployment, nothing of the library shows before signing in
@@ -107,7 +91,7 @@ export default function App() {
       const mod = e.metaKey || e.ctrlKey;
       if (e.altKey && !mod && e.code === 'KeyN') {
         e.preventDefault();
-        if (!useApp.getState().studio) void quickNote();
+        openCompose();
       } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         useApp.setState({ searchOpen: true });
@@ -144,6 +128,7 @@ export default function App() {
       </main>
       {studio && <CoverStudio />}
       {searchOpen && <SearchPanel />}
+      {composeOpen && <QuickCompose />}
       <PickerHost />
       <MenuHost />
       <DialogHost />

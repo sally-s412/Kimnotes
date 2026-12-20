@@ -383,6 +383,10 @@ export function EditorView() {
         e.preventDefault();
         setEditor({ fit: false });
         requestAnimationFrame(() => setEditor({ fit: true }));
+      } else if (e.key === 'Enter' && !mod && !e.altKey && !useEditor.getState().readMode && !useEditor.getState().selection && !useEditor.getState().editing) {
+        // Enter: start typing below the last thing on the page
+        e.preventDefault();
+        window.dispatchEvent(new Event('kim:append-text'));
       } else if (e.key === 'Escape') {
         const st = useEditor.getState();
         if (st.selection) setEditor({ selection: null });

@@ -101,9 +101,10 @@ test('tabs restore the open notebooks after reload', async ({ page }) => {
   await expect(page.locator('.page').first().locator('.tx', { hasText: 'Kế hoạch ra mắt' })).toBeVisible();
 });
 
-test('quick note shortcut creates a page in "Ghi chú nhanh"', async ({ page }) => {
+test('handwritten quick note (shortcut, then "Viết tay") creates a page in "Ghi chú nhanh"', async ({ page }) => {
   await openApp(page);
   await page.keyboard.press('Alt+n');
+  await page.getByTestId('compose').getByRole('button', { name: 'Viết tay' }).click();
   await expect(page.locator('.dtab.active')).toContainText('Ghi chú nhanh');
   await drawStroke(page, [0.2, 0.2], [0.5, 0.25]);
   await waitSaved(page);

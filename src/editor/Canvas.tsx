@@ -131,6 +131,44 @@ export function EditorCanvas({ session, readOnly, onlyPageId }: { session: DocSe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.loaded, session.notebookId]);
 
+  // "Add text": a text box below the last thing on the current page, ready for the keyboard.
+  // Faster than picking the text tool and tapping a spot, especially on a phone.
+  useEffect(() => {
+    if (readOnly) return;
+    const h = () => {
+      const st = useEditor.getState();
+      const pages = session.orderedPages();
+      let page = pages.find((p) => p.id === (onlyPageId ?? st.currentPageId)) ?? pages[0];
+      if (!page) return;
+      const margin = 48;
+      const below = unionBox(page.objects.map(objBox));
+      let y = below ? below.y + below.h + 24 : 72;
+      if (y > page.h - 80 && page.h < 4000) {
+        page = session.addPage(page.id);
+        y = 72;
+      }
+      const rec = recRef();
+      // zoomed out to fit a phone, the usual size would render tiny while typing: keep ≥ ~15 px on screen
+      const size = matchMedia('(pointer: coarse)').matches ? Math.min(32, Math.max(st.textSize, Math.round(15 / st.zoom))) : st.textSize;
+      const obj: TextObj = {
+        id: uid(), type: 'text', x: margin, y, w: Math.min(page.w - margin * 2, 900), h: size * 1.6, rotation: 0,
+        font: st.textFont, size, color: st.styles.ballpoint.color, blocks: [{ type: 'p', runs: [] }], ...(rec ? { rec } : {}),
+      };
+      editBefore.current = page.objects;
+      session.setObjects(page.id, [...page.objects, obj], false);
+      setEditor({ tool: 'text', selection: null, editing: { pageId: page.id, id: obj.id }, currentPageId: page.id });
+      const pid = page.id;
+      requestAnimationFrame(() => {
+        const vp = viewport.current;
+        const el = pageEls.current.get(pid);
+        if (vp && el) vp.scrollTo({ top: Math.max(0, el.offsetTop + y * useEditor.getState().zoom - vp.clientHeight * 0.3), behavior: 'smooth' });
+      });
+    };
+    window.addEventListener('kim:append-text', h);
+    return () => window.removeEventListener('kim:append-text', h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, readOnly, onlyPageId]);
+
   // jump from search / outline
   useEffect(() => {
     if (!jump || jump.notebookId !== session.notebookId || !session.loaded) return;

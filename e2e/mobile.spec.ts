@@ -41,3 +41,15 @@ test('phone: Cover Studio keeps the create button reachable', async ({ page }) =
   await page.getByTestId('studio-submit').click();
   await expect(page.getByTestId('editor')).toBeVisible();
 });
+
+test('phone: quick note button opens a full-screen text box', async ({ page }) => {
+  await openApp(page);
+  await page.getByTestId('compose-fab').click();
+  const box = page.getByTestId('compose');
+  await expect(box).toBeVisible();
+  const r = (await box.boundingBox())!;
+  expect(r.width).toBeGreaterThan(380);
+  await page.keyboard.type('Mua sữa\n[] trứng');
+  await page.getByTestId('compose-save').click();
+  await expect(page.getByRole('button', { name: 'Mở: Mua sữa' })).toBeVisible();
+});

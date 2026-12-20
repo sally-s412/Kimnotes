@@ -36,7 +36,7 @@ const penIcon = (t: PenTool, size = 22) =>
 const shapeIcon = (k: ShapeKind, size = 20) =>
   k === 'rect' ? <IcRect size={size} /> : k === 'ellipse' ? <IcCircle size={size} /> : k === 'triangle' ? <IcTriangle size={size} /> : k === 'diamond' ? <IcDiamond size={size} /> : k === 'line' ? <IcLine size={size} /> : <IcArrow size={size} />;
 
-function ToolBtn({ tool, label, icon, onReselect, kbd }: { tool: Tool; label: string; icon: React.ReactNode; onReselect?: (el: HTMLElement) => void; kbd?: string }) {
+function ToolBtn({ tool, label, icon, onReselect, onSelect, kbd }: { tool: Tool; label: string; icon: React.ReactNode; onReselect?: (el: HTMLElement) => void; onSelect?: () => void; kbd?: string }) {
   const active = useEditor((s) => s.tool === tool);
   return (
     <button
@@ -46,7 +46,10 @@ function ToolBtn({ tool, label, icon, onReselect, kbd }: { tool: Tool; label: st
       title={kbd ? `${label} (${kbd})` : label}
       onClick={(e) => {
         if (active && onReselect) onReselect(e.currentTarget);
-        else setEditor({ tool, selection: null, seekByInk: false });
+        else {
+          setEditor({ tool, selection: null, seekByInk: false });
+          onSelect?.();
+        }
       }}
     >
       {icon}
@@ -185,7 +188,16 @@ export function Toolbar({ session, pageId }: { session: DocSession | null; pageI
       <span className="tb-sep" />
       <div className="tb-group">
         <ToolBtn tool="shape" label={`${t('shapes')} – ${t(ed.shape)}`} icon={ed.tool === 'shape' ? shapeIcon(ed.shape, 22) : <IcShapes />} kbd="S" onReselect={(el) => showMenu(el, null, <ShapeMenu />)} />
-        <ToolBtn tool="text" label={t('text')} icon={<IcText />} kbd="T" />
+        {/* Text: tapping it again (or picking it on a touch screen) opens a text box below the
+            last thing on the page, so typing starts right away */}
+        <ToolBtn
+          tool="text"
+          label={t('text')}
+          icon={<IcText />}
+          kbd="T · Enter"
+          onReselect={() => window.dispatchEvent(new Event('kim:append-text'))}
+          onSelect={() => matchMedia('(pointer: coarse)').matches && window.dispatchEvent(new Event('kim:append-text'))}
+        />
         <ToolBtn tool="sticky" label={t('sticky')} icon={<IcSticky />} />
         <button
           className="tb-btn"
