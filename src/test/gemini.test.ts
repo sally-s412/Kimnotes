@@ -31,10 +31,10 @@ describe('Kim AI on Gemini', () => {
     }) as typeof fetch;
     const req = parseKimRequest({ task: 'qa', lang: 'vi', pages, question: 'Khi nào gửi báo cáo?' });
     expect(await runKimGemini(req, 'AIza-k', { fetcher })).toEqual({ kind: 'answer', answer: 'Trước thứ Sáu.', pages: [1] });
-    expect(calls.map((c) => c.url.split('/').pop())).toEqual(['gemini-flash-lite-latest:generateContent', 'gemini-flash-latest:generateContent']);
+    expect(calls.map((c) => c.url.split('/').pop())).toEqual(['gemini-flash-latest:generateContent', 'gemini-flash-lite-latest:generateContent']);
     expect(calls.every((c) => c.key === 'AIza-k' && !c.url.includes('AIza'))).toBe(true);
   });
-  it('moves to Flash when Flash-Lite is overloaded, but not on a bad request', async () => {
+  it('moves to Flash-Lite when Flash is overloaded, but not on a bad request', async () => {
     const req = parseKimRequest({ task: 'summary', lang: 'vi', pages });
     let n = 0;
     const busy = (async () => (++n === 1 ? res(503, { error: { status: 'UNAVAILABLE' } }) : res(200, reply('Tóm tắt.')))) as unknown as typeof fetch;
