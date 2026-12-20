@@ -1,8 +1,6 @@
-import { useId } from 'react';
-
+/** App mark: Kim's face (same art as the favicon). `mono` keeps the single-color K used on covers. */
 /** Folded-K mark. `mono` renders a single color (used on covers). */
 export function LogoMark({ size = 32, mono }: { size?: number; mono?: string }) {
-  const id = useId().replace(/:/g, '');
   if (mono)
     return (
       <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
@@ -13,23 +11,17 @@ export function LogoMark({ size = 32, mono }: { size?: number; mono?: string }) 
         </g>
       </svg>
     );
+  // Kim's winking face, the same artwork as the favicon and app icon.
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="logo-mark">
-      <defs>
-        <linearGradient id={`s${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--logo-a, #2A78FF)" />
-          <stop offset="1" stopColor="var(--logo-b, #0B46CF)" />
-        </linearGradient>
-        <linearGradient id={`a${id}`} x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="var(--logo-c, #5FA2FF)" />
-          <stop offset="1" stopColor="var(--logo-d, #2F7BFF)" />
-        </linearGradient>
-      </defs>
-      <path d="M11 7.5h12.5v49H11z" fill={`url(#s${id})`} />
-      <path d="M23.5 31 43 7.5h14L31.5 38.5z" fill={`url(#a${id})`} />
-      <path d="M23.5 31l8 7.5-8 3z" fill="var(--logo-fold, #0A3BAE)" />
-      <path d="M29 37.5 57 56.5H42.5L23.5 43z" fill="var(--logo-e, #1557E8)" />
-    </svg>
+    <img
+      src={`${import.meta.env.BASE_URL}favicon.svg`}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      className="logo-mark"
+    />
   );
 }
 
