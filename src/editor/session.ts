@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import * as DB from '../lib/db';
 import { getNotebook, newPage, setNotebookLocal, t, toast, tracked, useApp } from '../lib/store';
 import { pageSearchText, uid } from '../lib/text';
+import { transformObj } from './geometry';
 import type { DocBlock, Notebook, Page, PageObject } from '../lib/types';
 
 type Cmd =
@@ -135,6 +136,28 @@ export class DocSession {
       this.redoStack = [];
     }
     this.pages.set(pageId, { ...p, doc, updatedAt: Date.now() });
+    this.markDirty(pageId);
+  }
+  /**
+   * Grow a whiteboard towards the top/left: move every object (and the undo
+   * history of this page) by (dx,dy) so undo keeps working in the new frame.
+   */
+  shiftPage(pageId: string, dx: number, dy: number, w: number, h: number) {
+    const p = this.pages.get(pageId);
+    if (!p) return;
+    const memo = new Map<PageObject[], PageObject[]>();
+    const mv = (a: PageObject[]) => {
+      let r = memo.get(a);
+      if (!r) memo.set(a, (r = a.map((o) => transformObj(o, dx, dy))));
+      return r;
+    };
+    for (const c of [...this.undoStack, ...this.redoStack]) {
+      if (c.kind === 'objects' && c.pageId === pageId) {
+        c.before = mv(c.before);
+        c.after = mv(c.after);
+      }
+    }
+    this.pages.set(pageId, { ...p, objects: mv(p.objects), w, h });
     this.markDirty(pageId);
   }
   /** Resize page (whiteboard growth) without an undo step. */

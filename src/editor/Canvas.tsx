@@ -5,7 +5,10 @@ import { uid } from '../lib/text';
 import type { Page, PageObject, ShapeObj, StickyObj, StrokeObj, StrokePoint, TextObj } from '../lib/types';
 import { currentRecRef } from './audio';
 import {
+  attachConnector,
+  detachMoved,
   eraseArea,
+  reflowConnectors,
   hitObject,
   lassoContains,
   normBox,
@@ -27,6 +30,10 @@ import { StickyEditor, TextEditor } from './TextEditor';
 const DPR = () => Math.min(2.5, window.devicePixelRatio || 1);
 const MIN_Z = 0.25;
 const MAX_Z = 4;
+/* infinite whiteboard: grow by STEP when content or panning nears an edge, up to MAX_BOARD units */
+const EDGE = 300;
+const STEP = 1200;
+const MAX_BOARD = 24000;
 
 type Gesture =
   | { kind: 'none' }
@@ -66,6 +73,8 @@ export function EditorCanvas({ session, readOnly, onlyPageId }: { session: DocSe
   const editBefore = useRef<PageObject[]>([]);
   const zoomAnchor = useRef<{ fx: number; fy: number; ox: number; oy: number; z0: number } | null>(null);
   const restored = useRef(false);
+  const pendingScroll = useRef<{ dx: number; dy: number } | null>(null);
+  const lastGrow = useRef(0);
   const pages = onlyPageId ? session.orderedPages().filter((p) => p.id === onlyPageId) : session.orderedPages();
   const nb = session.notebook;
   const tab = tabs.find((x) => x.notebookId === session.notebookId);
@@ -242,13 +251,19 @@ export function EditorCanvas({ session, readOnly, onlyPageId }: { session: DocSe
     const c = document.createElement('canvas');
     c.className = 'live';
     const d = DPR();
-    c.width = Math.round(page.w * z * d);
-    c.height = Math.round(page.h * z * d);
-    c.style.width = `${page.w * z}px`;
-    c.style.height = `${page.h * z}px`;
+    // cover only the visible part of the page: a full-size canvas of a large
+    // whiteboard would exceed mobile canvas limits (iOS ≈ 16.7 MP)
+    const pr = el.getBoundingClientRect();
+    const vr = viewport.current?.getBoundingClientRect() ?? pr;
+    const left = Math.max(0, Math.floor(vr.left - pr.left)), top = Math.max(0, Math.floor(vr.top - pr.top));
+    const cw = Math.max(1, Math.ceil(Math.min(pr.width, vr.right - pr.left) - left));
+    const ch = Math.max(1, Math.ceil(Math.min(pr.height, vr.bottom - pr.top) - top));
+    c.width = Math.round(cw * d);
+    c.height = Math.round(ch * d);
+    Object.assign(c.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${cw}px`, height: `${ch}px`, pointerEvents: 'none' });
     el.appendChild(c);
     const ctx = c.getContext('2d', { desynchronized: true } as CanvasRenderingContext2DSettings) ?? c.getContext('2d')!;
-    ctx.setTransform(z * d, 0, 0, z * d, 0, 0);
+    ctx.setTransform(z * d, 0, 0, z * d, -left * d, -top * d);
     live.current = { canvas: c, ctx, pageId };
     return live.current;
   };
@@ -290,18 +305,58 @@ export function EditorCanvas({ session, readOnly, onlyPageId }: { session: DocSe
   };
 
   const commitObjects = (pageId: string, objs: PageObject[], before?: PageObject[]) => {
+    objs = reflowConnectors(objs); // attached lines/arrows follow their objects
     if (before) session.commitObjects(pageId, before, objs);
     else session.setObjects(pageId, objs);
-    // whiteboard grows when ink approaches the edge
+    // whiteboard grows in every direction when content approaches an edge
     if (nb.kind === 'whiteboard') {
-      const p = session.pages.get(pageId)!;
       const b = unionBox(objs.map(objBox));
-      if (b) {
-        const nw = b.x + b.w > p.w - 300 ? p.w + 1200 : p.w;
-        const nh = b.y + b.h > p.h - 300 ? p.h + 1200 : p.h;
-        if (nw !== p.w || nh !== p.h) session.resizePage(pageId, nw, nh);
-      }
+      if (b) growBoard(pageId, { left: b.x < EDGE, top: b.y < EDGE, right: b.x + b.w > session.pages.get(pageId)!.w - EDGE, bottom: b.y + b.h > session.pages.get(pageId)!.h - EDGE });
     }
+  };
+
+  /** Extend the whiteboard. Growing left/top shifts the content and keeps the view still. */
+  const growBoard = (pageId: string, side: { left?: boolean; top?: boolean; right?: boolean; bottom?: boolean }) => {
+    const p = session.pages.get(pageId);
+    if (!p) return false;
+    const dx = side.left && p.w + STEP <= MAX_BOARD ? STEP : 0;
+    const dy = side.top && p.h + STEP <= MAX_BOARD ? STEP : 0;
+    const w = p.w + dx + (side.right && p.w + dx + STEP <= MAX_BOARD ? STEP : 0);
+    const h = p.h + dy + (side.bottom && p.h + dy + STEP <= MAX_BOARD ? STEP : 0);
+    // keep the current zoom: fit-width would shrink the view every time the board grows
+    if ((dx || dy || w !== p.w || h !== p.h) && useEditor.getState().fit) setEditor({ fit: false });
+    if (dx || dy) {
+      const z = useEditor.getState().zoom;
+      pendingScroll.current = { dx: dx * z, dy: dy * z };
+      session.shiftPage(pageId, dx, dy, w, h);
+      return true;
+    }
+    if (w !== p.w || h !== p.h) {
+      session.resizePage(pageId, w, h);
+      return true;
+    }
+    return false;
+  };
+  useLayoutEffect(() => {
+    const s = pendingScroll.current;
+    const vp = viewport.current;
+    if (!s || !vp) return;
+    pendingScroll.current = null;
+    vp.scrollLeft += s.dx;
+    vp.scrollTop += s.dy;
+  });
+  /** Panning against the edge of a whiteboard reveals more board. */
+  const growOnPan = (dx: number, dy: number) => {
+    const vp = viewport.current;
+    const pageId = session.order()[0];
+    if (nb.kind !== 'whiteboard' || !vp || !pageId || Date.now() - lastGrow.current < 350) return;
+    const side = {
+      left: dx > 0 && vp.scrollLeft <= 1,
+      top: dy > 0 && vp.scrollTop <= 1,
+      right: dx < 0 && vp.scrollLeft >= vp.scrollWidth - vp.clientWidth - 1,
+      bottom: dy < 0 && vp.scrollTop >= vp.scrollHeight - vp.clientHeight - 1,
+    };
+    if ((side.left || side.top || side.right || side.bottom) && growBoard(pageId, side)) lastGrow.current = Date.now();
   };
 
   const recRef = () => currentRecRef(session.notebookId);
@@ -500,6 +555,7 @@ export function EditorCanvas({ session, readOnly, onlyPageId }: { session: DocSe
     }
     if (g.kind === 'pan') {
       const vp = viewport.current!;
+      growOnPan(e.clientX - g.lastX, e.clientY - g.lastY);
       vp.scrollLeft -= e.clientX - g.lastX;
       vp.scrollTop -= e.clientY - g.lastY;
       g.lastX = e.clientX;
@@ -565,7 +621,7 @@ export function EditorCanvas({ session, readOnly, onlyPageId }: { session: DocSe
     }
     if (g.kind === 'xform') {
       g.cur = localPoint(g.pageId, e.clientX, e.clientY);
-      setPreview({ pageId: g.pageId, objects: applyXform(g, e.shiftKey) });
+      setPreview({ pageId: g.pageId, objects: reflowConnectors(detachMoved(applyXform(g, e.shiftKey), g.ids)) });
     }
   };
 
@@ -626,7 +682,7 @@ export function EditorCanvas({ session, readOnly, onlyPageId }: { session: DocSe
       const rec = recRef();
       let obj: PageObject;
       if (g.snap) {
-        obj = { ...snapToShape(g.snap, style.color, style.width), ...(rec ? { rec } : {}) };
+        obj = { ...attachConnector(snapToShape(g.snap, style.color, style.width), page.objects), ...(rec ? { rec } : {}) };
         toast(t('recognizedShape'));
       } else {
         // normalise pressure for devices that never report it
@@ -657,7 +713,7 @@ export function EditorCanvas({ session, readOnly, onlyPageId }: { session: DocSe
     if (g.kind === 'shape') {
       clearLive();
       const page = session.pages.get(g.pageId)!;
-      const so = shapeFromDrag(g.start, g.end, e.shiftKey);
+      const so = attachConnector(shapeFromDrag(g.start, g.end, e.shiftKey), page.objects);
       if (Math.hypot(so.w, so.h) < 4) return;
       const rec = recRef();
       commitObjects(page.id, [...page.objects, { ...so, ...(rec ? { rec } : {}) }]);
@@ -668,7 +724,7 @@ export function EditorCanvas({ session, readOnly, onlyPageId }: { session: DocSe
       setPreview(null);
       if (g.cur[0] !== g.start[0] || g.cur[1] !== g.start[1]) {
         // locked objects never move
-        const fixed = after.map((o, i) => (o.locked ? g.before[i] : o));
+        const fixed = detachMoved(after.map((o, i) => (o.locked ? g.before[i] : o)), g.ids);
         commitObjects(g.pageId, fixed, g.before);
       } else if (g.handle === 'move') {
         // tap inside a selected text/sticky → edit
@@ -715,7 +771,7 @@ export function EditorCanvas({ session, readOnly, onlyPageId }: { session: DocSe
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       zoomAt(useEditor.getState().zoom * Math.exp(-e.deltaY * 0.0022), e.clientX, e.clientY);
-    }
+    } else growOnPan(-e.deltaX, -e.deltaY);
   };
   useEffect(() => {
     // React's onWheel is passive; register a non-passive listener to block browser zoom

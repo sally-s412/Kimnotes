@@ -136,6 +136,9 @@ export interface ShapeObj extends BaseObj {
   width: number;
   fill?: string | null;
   /** For lines/arrows: start/end are (x,y) and (x+w,y+h) */
+  /** Connector ends attached to other objects (lines/arrows only); they follow those objects. */
+  from?: ID;
+  to?: ID;
 }
 
 export interface TextRun {

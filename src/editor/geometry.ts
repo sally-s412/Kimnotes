@@ -288,3 +288,74 @@ export const FONT_STACK: Record<string, string> = {
 export function blockScale(type: TextBlock['type']) {
   return type === 'h1' ? 1.6 : type === 'h2' ? 1.25 : 1;
 }
+
+/* ───────── connectors ───────── */
+const isLine = (o: PageObject): o is ShapeObj => o.type === 'shape' && (o.kind === 'line' || o.kind === 'arrow');
+const attachable = (o: PageObject) => !isLine(o) && o.type !== 'stroke';
+
+/** The topmost object a connector end can attach to at (x,y). */
+export function attachTarget(objects: PageObject[], x: number, y: number, exclude?: string): PageObject | undefined {
+  for (let i = objects.length - 1; i >= 0; i--) {
+    const o = objects[i];
+    if (o.id === exclude || !attachable(o)) continue;
+    const b = objBox(o);
+    if (x >= b.x - 8 && x <= b.x + b.w + 8 && y >= b.y - 8 && y <= b.y + b.h + 8) return o;
+  }
+  return undefined;
+}
+
+/** Attach a newly drawn line/arrow to the objects under its ends. */
+export function attachConnector(line: ShapeObj, objects: PageObject[]): ShapeObj {
+  if (!isLine(line)) return line;
+  const a = attachTarget(objects, line.x, line.y);
+  const b = attachTarget(objects, line.x + line.w, line.y + line.h);
+  if (!a && !b) return line;
+  if (a && b && a.id === b.id) return line;
+  return { ...line, ...(a ? { from: a.id } : {}), ...(b ? { to: b.id } : {}) };
+}
+
+/** Point where the ray from the box centre towards (tx,ty) leaves the box (plus a small gap). */
+function edgePoint(b: Box, tx: number, ty: number, gap = 6): [number, number] {
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const dx = tx - cx, dy = ty - cy;
+  if (!dx && !dy) return [cx, cy];
+  const sx = dx ? (b.w / 2 + gap) / Math.abs(dx) : Infinity;
+  const sy = dy ? (b.h / 2 + gap) / Math.abs(dy) : Infinity;
+  const k = Math.min(sx, sy, 1);
+  return [cx + dx * k, cy + dy * k];
+}
+
+/**
+ * Re-route every attached connector so its ends sit on the edges of the
+ * objects it joins. Returns the same array when nothing moved.
+ */
+export function reflowConnectors(objects: PageObject[]): PageObject[] {
+  if (!objects.some((o) => isLine(o) && (o.from || o.to))) return objects;
+  const byId = new Map(objects.map((o) => [o.id, o]));
+  let changed = false;
+  const out = objects.map((o) => {
+    if (!isLine(o) || (!o.from && !o.to)) return o;
+    const A = o.from ? byId.get(o.from) : undefined;
+    const B = o.to ? byId.get(o.to) : undefined;
+    const ba = A ? objBox(A) : null, bb = B ? objBox(B) : null;
+    const ca: [number, number] = ba ? [ba.x + ba.w / 2, ba.y + ba.h / 2] : [o.x, o.y];
+    const cb: [number, number] = bb ? [bb.x + bb.w / 2, bb.y + bb.h / 2] : [o.x + o.w, o.y + o.h];
+    const p0 = ba ? edgePoint(ba, cb[0], cb[1]) : ca;
+    const p1 = bb ? edgePoint(bb, ca[0], ca[1]) : cb;
+    const next = { ...o, x: p0[0], y: p0[1], w: p1[0] - p0[0], h: p1[1] - p0[1], ...(A ? {} : { from: undefined }), ...(B ? {} : { to: undefined }) };
+    if (Math.abs(next.x - o.x) + Math.abs(next.y - o.y) + Math.abs(next.w - o.w) + Math.abs(next.h - o.h) < 0.01 && next.from === o.from && next.to === o.to) return o;
+    changed = true;
+    return next;
+  });
+  return changed ? out : objects;
+}
+
+/** A connector moved on its own (without the objects it joins) lets go of them. */
+export function detachMoved(objects: PageObject[], moved: Set<string>): PageObject[] {
+  return objects.map((o) => {
+    if (!isLine(o) || !moved.has(o.id)) return o;
+    const keepFrom = o.from && moved.has(o.from), keepTo = o.to && moved.has(o.to);
+    if ((o.from && !keepFrom) || (o.to && !keepTo)) return { ...o, from: keepFrom ? o.from : undefined, to: keepTo ? o.to : undefined };
+    return o;
+  });
+}
