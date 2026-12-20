@@ -2,6 +2,7 @@ import * as DB from './db';
 import { analysePdf } from './pdf';
 import { createNotebook, newPage, openNotebook, quickNote, t, toast, tracked } from './store';
 import { uid } from './text';
+import { newBlock } from './doc';
 import type { Page } from './types';
 
 export function pickFile(accept: string, capture?: string): Promise<File | null> {
@@ -63,6 +64,20 @@ export async function createWhiteboard(folderId: string | null) {
     kind: 'whiteboard',
     paper: { templateId: 'dots-7', size: 'A4', orientation: 'landscape' },
     cover: { kind: 'preset', presetId: 'topo-1', title: { show: true, font: 'sans', color: '#26313C', position: 'top' } },
+    pages: [page],
+  });
+  openNotebook(nb.id);
+}
+
+export async function createDocument(folderId: string | null) {
+  const nbId = uid();
+  const page: Page = { ...newPage(nbId, { templateId: 'blank', size: 'A4', orientation: 'portrait' }), doc: [newBlock('p')] };
+  const nb = await createNotebook({
+    title: t('document'),
+    folderId,
+    kind: 'doc',
+    paper: { templateId: 'blank', size: 'A4', orientation: 'portrait' },
+    cover: { kind: 'preset', presetId: 'ledger-3', title: { show: true, font: 'serif', color: '#14203A', position: 'center' } },
     pages: [page],
   });
   openNotebook(nb.id);

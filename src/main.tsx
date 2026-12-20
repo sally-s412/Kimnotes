@@ -16,6 +16,7 @@ import '@fontsource/patrick-hand/400.css';
 import '@fontsource/dancing-script/600.css';
 import './styles/app.css';
 import './styles/editor.css';
+import './styles/doc.css';
 import App from './App';
 import { initApp, t, toast } from './lib/store';
 import { registerSW } from 'virtual:pwa-register';

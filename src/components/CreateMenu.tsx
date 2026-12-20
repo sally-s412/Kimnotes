@@ -1,7 +1,7 @@
 import { createFolder, quickNote, useApp, useT } from '../lib/store';
 import { closeMenu, showMenu } from '../lib/ui';
-import { createWhiteboard, importPdfFlow, photoNote } from '../lib/importers';
-import { IcBoard, IcBolt, IcBook, IcCamera, IcFolder, IcPdf, IcPlus } from './Icons';
+import { createDocument, createWhiteboard, importPdfFlow, photoNote } from '../lib/importers';
+import { IcBoard, IcBolt, IcBook, IcCamera, IcDoc, IcFolder, IcPdf, IcPlus } from './Icons';
 
 export function isTouchDevice() {
   return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
@@ -15,6 +15,7 @@ function CreateGrid({ folderId }: { folderId: string | null }) {
     { ic: <IcBook />, label: t('notebook'), sub: t('newNotebook'), run: () => useApp.setState({ studio: { mode: 'create', folderId } }) },
     { ic: <IcFolder />, label: t('folder'), sub: t('newFolder'), run: () => void createFolder(folderId) },
     { ic: <IcPdf />, label: t('importPdf'), sub: 'PDF', run: () => void importPdfFlow(folderId) },
+    { ic: <IcDoc />, label: t('document'), sub: t('newDocument'), run: () => void createDocument(folderId) },
     { ic: <IcBoard />, label: t('whiteboard'), sub: '∞', run: () => void createWhiteboard(folderId) },
     ...(isTouchDevice() ? [{ ic: <IcCamera />, label: t('takePhoto'), sub: '', run: () => void photoNote() }] : []),
   ];

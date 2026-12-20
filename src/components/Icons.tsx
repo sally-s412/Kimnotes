@@ -104,3 +104,16 @@ export const IcSun = (p: P) => <I {...p}><circle cx="12" cy="12" r="4" /><path d
 export const IcMoon = (p: P) => <I {...p}><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" /></I>;
 export const IcStar = (p: P) => <I {...p}><path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z" /></I>;
 export const IcStarFill = (p: P) => <I {...p} fill="currentColor"><path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z" /></I>;
+export const IcTable = (p: P) => <I {...p}><rect x="3.5" y="5" width="17" height="14" rx="1.5" /><path d="M3.5 10h17M3.5 14.5h17M9.5 5v14M15 5v14" /></I>;
+export const IcLink = (p: P) => <I {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></I>;
+export const IcStrike = (p: P) => <I {...p}><path d="M5 12h14M16 7.5c-.6-1.6-2.2-2.5-4.2-2.5-2.4 0-4.1 1.3-4.1 3.1 0 1.3.8 2.2 2.4 2.9M8 16.5c.6 1.6 2.3 2.5 4.3 2.5 2.5 0 4.2-1.3 4.2-3.2 0-.6-.2-1.2-.5-1.6" /></I>;
+export const IcCode = (p: P) => <I {...p}><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13" /></I>;
+export const IcMarker = (p: P) => <I {...p}><path d="m14.5 5 4.5 4.5-7.5 7.5H7v-4.5zM5 20h14" /></I>;
+export const IcQuote = (p: P) => <I {...p}><path d="M6 17c-1-1-1.5-2.3-1.5-3.8C4.5 10 6.6 7.6 9.5 7M14 17c-1-1-1.5-2.3-1.5-3.8 0-3.2 2.1-5.6 5-6.2" /></I>;
+export const IcDivider = (p: P) => <I {...p}><path d="M4 12h16M7 7.5h10M7 16.5h10" opacity=".9" /></I>;
+export const IcToc = (p: P) => <I {...p}><path d="M4.5 6.5h15M7.5 11h12M10.5 15.5h9M4.5 11h.5M4.5 15.5h.5M7.5 15.5h.5" /></I>;
+export const IcGrip = (p: P) => <I {...p}><circle cx="9" cy="7" r="1" fill="currentColor" /><circle cx="15" cy="7" r="1" fill="currentColor" /><circle cx="9" cy="12" r="1" fill="currentColor" /><circle cx="15" cy="12" r="1" fill="currentColor" /><circle cx="9" cy="17" r="1" fill="currentColor" /><circle cx="15" cy="17" r="1" fill="currentColor" /></I>;
+export const IcNumbers = (p: P) => <I {...p}><path d="M10 6.5h10M10 12h10M10 17.5h10M4.5 5l1.5-1v5M4 14.5c.3-.9 2.5-1.1 2.3.4-.1.8-2.3 2-2.3 3.1h2.5" /></I>;
+export const IcCheckbox = (p: P) => <I {...p}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8 12 3 3 5-6" /></I>;
+export const IcArrowUp = (p: P) => <I {...p}><path d="M12 19V5M6 11l6-6 6 6" /></I>;
+export const IcArrowDown = (p: P) => <I {...p}><path d="M12 5v14M6 13l6 6 6-6" /></I>;

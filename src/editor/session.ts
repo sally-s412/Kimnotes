@@ -4,10 +4,11 @@ import { useSyncExternalStore } from 'react';
 import * as DB from '../lib/db';
 import { getNotebook, newPage, setNotebookLocal, t, toast, tracked, useApp } from '../lib/store';
 import { pageSearchText, uid } from '../lib/text';
-import type { Notebook, Page, PageObject } from '../lib/types';
+import type { DocBlock, Notebook, Page, PageObject } from '../lib/types';
 
 type Cmd =
   | { kind: 'objects'; pageId: string; before: PageObject[]; after: PageObject[] }
+  | { kind: 'doc'; pageId: string; before: DocBlock[]; after: DocBlock[] }
   | { kind: 'structure'; beforeOrder: string[]; afterOrder: string[]; before: Page[]; after: Page[]; label?: string };
 
 const SAVE_DELAY = 450;
@@ -123,6 +124,19 @@ export class DocSession {
     this.pages.set(pageId, { ...p, objects: after, updatedAt: Date.now() });
     this.markDirty(pageId);
   }
+  /* ───────── long-form document edits ───────── */
+  /** Update document blocks. With `before`, records one undo step from that snapshot. */
+  setDoc(pageId: string, doc: DocBlock[], before?: DocBlock[]) {
+    const p = this.pages.get(pageId);
+    if (!p) return;
+    if (before && before !== doc) {
+      this.undoStack.push({ kind: 'doc', pageId, before, after: doc });
+      if (this.undoStack.length > 300) this.undoStack.shift();
+      this.redoStack = [];
+    }
+    this.pages.set(pageId, { ...p, doc, updatedAt: Date.now() });
+    this.markDirty(pageId);
+  }
   /** Resize page (whiteboard growth) without an undo step. */
   resizePage(pageId: string, w: number, h: number) {
     const p = this.pages.get(pageId);
@@ -144,7 +158,12 @@ export class DocSession {
     this.undoStack.push(c);
   }
   private apply(c: Cmd, reverse: boolean) {
-    if (c.kind === 'objects') {
+    if (c.kind === 'doc') {
+      const p = this.pages.get(c.pageId);
+      if (!p) return;
+      this.pages.set(c.pageId, { ...p, doc: reverse ? c.before : c.after, updatedAt: Date.now() });
+      this.markDirty(c.pageId);
+    } else if (c.kind === 'objects') {
       const p = this.pages.get(c.pageId);
       if (!p) return;
       this.pages.set(c.pageId, { ...p, objects: reverse ? c.before : c.after, updatedAt: Date.now() });
@@ -154,7 +173,7 @@ export class DocSession {
       for (const pg of pages) {
         // structure undo only touches page metadata; ink edits have their own history
         const cur = this.pages.get(pg.id);
-        this.pages.set(pg.id, { ...pg, objects: cur ? cur.objects : pg.objects, rev: cur?.rev ?? pg.rev });
+        this.pages.set(pg.id, { ...pg, objects: cur ? cur.objects : pg.objects, doc: cur ? cur.doc : pg.doc, rev: cur?.rev ?? pg.rev });
         this.dirty.add(pg.id);
       }
       void this.writeOrder(reverse ? c.beforeOrder : c.afterOrder);

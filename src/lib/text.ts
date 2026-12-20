@@ -1,4 +1,5 @@
-import type { PageObject, TextBlock } from './types';
+import type { DocBlock, PageObject, TextBlock } from './types';
+import { docToText } from './doc';
 
 /** Lowercase, strip Vietnamese diacritics (incl. đ) for accent-insensitive search. */
 export function fold(s: string): string {
@@ -59,8 +60,8 @@ export function blocksToPlain(blocks: TextBlock[]): string {
 }
 
 /** Searchable text of a page: PDF text (if any) + text/sticky objects. */
-export function pageSearchText(page: { objects: PageObject[]; background?: { text?: string } | null }): string {
-  const own = objectsToText(page.objects);
+export function pageSearchText(page: { objects: PageObject[]; background?: { text?: string } | null; doc?: DocBlock[] }): string {
+  const own = [objectsToText(page.objects), docToText(page.doc)].filter(Boolean).join('\n');
   return page.background?.text ? (own ? page.background.text + '\n' + own : page.background.text) : own;
 }
 

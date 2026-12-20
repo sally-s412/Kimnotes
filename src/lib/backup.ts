@@ -95,6 +95,8 @@ export async function readBackup(file: Blob): Promise<BackupPreview> {
     if (!Array.isArray(p.objects)) fail('invalid page');
     if (p.background?.assetId && !assetIds.has(p.background.assetId)) fail('missing PDF file');
     for (const o of p.objects) if (o.type === 'image' && !assetIds.has(o.assetId)) fail('missing image');
+    if (p.doc !== undefined && !Array.isArray(p.doc)) fail('invalid document');
+    for (const b of p.doc ?? []) if (b.type === 'image' && b.assetId && !assetIds.has(b.assetId)) fail('missing image');
   }
   for (const n of data.notebooks) n.pageOrder = n.pageOrder.filter((id) => pageIds.has(id));
   for (const r of data.recordings) if (!assetIds.has(r.assetId)) fail('missing audio');

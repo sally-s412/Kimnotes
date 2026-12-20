@@ -51,6 +51,8 @@ import { getSession, retryAll, useSessionVersion, type DocSession } from './sess
 import { setEditor, useEditor, type Tool } from './state';
 import { Thumbnails, useOpenPage } from './Thumbnails';
 import { Toolbar } from './Toolbar';
+import { DocEditor } from './DocEditor';
+import { exportDocHtml, exportDocMarkdown, printDoc } from './docExport';
 import { exportLibrary } from '../lib/backup';
 import { downloadBlob } from './render';
 
@@ -218,6 +220,7 @@ function SideViewer({ notebookId }: { notebookId: string }) {
   }, []);
   const noop = useCallback(() => {}, []);
   const maxW = Math.max(...pages.map((p) => p.w), 1);
+  if (session.notebook?.kind === 'doc') return <div className="side-viewer doc-side"><DocEditor session={session} readOnly showOutline={false} /></div>;
   const zoom = Math.max(0.15, (w - 24) / maxW);
   return (
     <div className="side-viewer" ref={ref} onScroll={computeVis}>
@@ -310,6 +313,14 @@ export function EditorView() {
       if (isTypingTarget(e.target) || useApp.getState().dialogs.length || useApp.getState().studio || useApp.getState().searchOpen) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
+      if (session.notebook?.kind === 'doc') {
+        if (mod && (k === 'z' || k === 'y')) {
+          e.preventDefault();
+          if (k === 'y' || e.shiftKey) session.redo();
+          else session.undo();
+        }
+        return;
+      }
       if (mod && k === 'z') {
         e.preventDefault();
         if (e.shiftKey) session.redo();
@@ -367,7 +378,7 @@ export function EditorView() {
   useEffect(() => {
     if (!session) return;
     const h = (e: ClipboardEvent) => {
-      if (isTypingTarget(e.target) || !curId || useEditor.getState().readMode) return;
+      if (isTypingTarget(e.target) || !curId || useEditor.getState().readMode || session.notebook?.kind === 'doc') return;
       const files = [...(e.clipboardData?.items ?? [])].filter((i) => i.kind === 'file' && i.type.startsWith('image/'));
       if (files.length) {
         e.preventDefault();
@@ -397,6 +408,7 @@ export function EditorView() {
   }
 
   const readOnly = ed.readMode;
+  const isDoc = nb.kind === 'doc';
   const side = ed.side;
   const mobileSide = narrow && side;
 
@@ -430,7 +442,37 @@ export function EditorView() {
     { label: t('editNotebook'), icon: <IcEdit size={18} />, onClick: () => useApp.setState({ studio: { mode: 'edit', notebookId: nb.id } }) },
   ];
 
-  const main = (
+  const docMoreItems: MenuItem[] = [
+    { label: t('readMode'), icon: <IcEye size={18} />, checked: ed.readMode, onClick: () => setEditor({ readMode: !ed.readMode }) },
+    { label: t('focusMode'), icon: <IcFocus size={18} />, checked: ed.focus, onClick: () => setEditor({ focus: !ed.focus }) },
+    { label: t('docToc'), icon: <IcBookmark size={18} />, checked: ed.panel !== 'trash', onClick: () => setEditor({ panel: ed.panel === 'trash' ? 'outline' : 'trash' }) },
+    { sep: true },
+    side
+      ? { label: t('closeSide'), icon: <IcSplit size={18} />, onClick: () => setEditor({ side: null }) }
+      : {
+          label: t('splitView'),
+          icon: <IcSplit size={18} />,
+          onClick: async () => {
+            const id = await pickNotebook(t('splitView'), nb.id);
+            if (id) setEditor({ side: { notebookId: id, split: 0.5, mobileTab: 'side' } });
+          },
+        },
+    { sep: true },
+    { label: t('editNotebook'), icon: <IcEdit size={18} />, onClick: () => useApp.setState({ studio: { mode: 'edit', notebookId: nb.id } }) },
+  ];
+  const docBlocks = () => session.orderedPages()[0]?.doc ?? [];
+
+  const main = isDoc ? (
+    <div className="editor-main doc-main">
+      {/* 'trash' doubles as "outline hidden" for documents, which have no page trash */}
+      <DocEditor session={session} readOnly={readOnly} showOutline={ed.panel !== 'trash' && !ed.focus} />
+      {ed.focus && (
+        <button className="btn btn-ghost exit-focus" onClick={() => setEditor({ focus: false })}>
+          {t('exitFocus')}
+        </button>
+      )}
+    </div>
+  ) : (
     <div className="editor-main">
       <EditorCanvas session={session} readOnly={readOnly} onlyPageId={flip ? curId : undefined} />
       <SelectionBar session={session} />
@@ -488,7 +530,7 @@ export function EditorView() {
                     }}
                     onAuxClick={(e) => e.button === 1 && closeTab(realIdx)}
                   >
-                    {n.kind === 'pdf' ? <IcPdf size={16} /> : <IcDoc size={16} />}
+                    {n.kind === 'pdf' ? <IcPdf size={16} /> : n.kind === 'doc' ? <IcText size={16} /> : <IcDoc size={16} />}
                     <span className="tab-title">{n.title || t('untitled')}</span>
                   </button>
                   <button className="tab-close" onClick={() => (void getSession(tb.notebookId).flush(), closeTab(realIdx))} aria-label={`${t('closeTab')}: ${n.title}`}>
@@ -517,7 +559,11 @@ export function EditorView() {
               aria-label={t('share')}
               title={t('export')}
               onClick={(e) =>
-                showMenu(e.currentTarget, [
+                showMenu(e.currentTarget, isDoc ? [
+                  { label: t('exportPdfPrint'), icon: <IcPdf size={18} />, onClick: () => void session.flush().then(() => printDoc(session.notebook, docBlocks())) },
+                  { label: t('exportMarkdown'), icon: <IcDownload size={18} />, onClick: () => void exportDocMarkdown(session.notebook, docBlocks()) },
+                  { label: t('exportHtml'), icon: <IcDownload size={18} />, onClick: () => void exportDocHtml(session.notebook, docBlocks()) },
+                ] : [
                   { label: t('exportPdf'), icon: <IcPdf size={18} />, onClick: () => void session.flush().then(() => exportNotebookPdf(session.notebook, session.orderedPages())) },
                   {
                     label: t('exportPagePng'),
@@ -530,13 +576,13 @@ export function EditorView() {
             >
               <IcShare size={20} />
             </button>
-            <button className="icon-btn" aria-label={t('more')} onClick={(e) => showMenu(e.currentTarget, moreItems)}>
+            <button className="icon-btn" aria-label={t('more')} onClick={(e) => showMenu(e.currentTarget, isDoc ? docMoreItems : moreItems)}>
               <IcMore size={20} />
             </button>
           </div>
         </header>
       )}
-      {!readOnly && !ed.focus && <Toolbar session={session} pageId={curId} />}
+      {!readOnly && !ed.focus && !isDoc && <Toolbar session={session} pageId={curId} />}
       {mobileSide && (
         <div className="seg mobile-split-tabs" role="tablist">
           <button role="tab" aria-selected={side.mobileTab === 'main'} onClick={() => setEditor({ side: { ...side, mobileTab: 'main' } })}>
@@ -551,7 +597,7 @@ export function EditorView() {
         </div>
       )}
       <div className="editor-body" ref={splitRef}>
-        {ed.thumbs && !ed.focus && !narrow && <Thumbnails session={session} currentPageId={curId} onOpen={(id) => (flip ? setEditor({ currentPageId: id }) : openPage(id))} />}
+        {ed.thumbs && !ed.focus && !narrow && !isDoc && <Thumbnails session={session} currentPageId={curId} onOpen={(id) => (flip ? setEditor({ currentPageId: id }) : openPage(id))} />}
         {(!mobileSide || side.mobileTab === 'main') && (
           <div className="editor-split-main" style={side && !narrow ? { flex: `${side.split} 1 0` } : undefined}>
             {main}
@@ -594,11 +640,11 @@ export function EditorView() {
             <SideViewer notebookId={side.notebookId} />
           </div>
         )}
-        {ed.panel === 'outline' && <OutlinePanel session={session} onOpen={(id) => (flip ? setEditor({ currentPageId: id }) : openPage(id))} />}
-        {ed.panel === 'trash' && <TrashPanel session={session} />}
-        {ed.panel === 'audio' && <AudioPanel session={session} />}
+        {ed.panel === 'outline' && !isDoc && <OutlinePanel session={session} onOpen={(id) => (flip ? setEditor({ currentPageId: id }) : openPage(id))} />}
+        {ed.panel === 'trash' && !isDoc && <TrashPanel session={session} />}
+        {ed.panel === 'audio' && !isDoc && <AudioPanel session={session} />}
       </div>
-      {narrow && !ed.focus && (
+      {narrow && !ed.focus && !isDoc && (
         <MobilePageBar session={session} curIdx={curIdx} total={order.length} onPrev={() => goto(-1)} onNext={() => goto(1)} />
       )}
     </div>

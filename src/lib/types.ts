@@ -50,7 +50,7 @@ export interface PaperSpec {
   orientation: Orientation;
 }
 
-export type NotebookKind = 'notebook' | 'quick' | 'pdf' | 'whiteboard';
+export type NotebookKind = 'notebook' | 'quick' | 'pdf' | 'whiteboard' | 'doc';
 
 export interface Notebook {
   id: ID;
@@ -87,6 +87,8 @@ export interface Page {
   h: number;
   background?: PageBackgroundPdf | null;
   objects: PageObject[];
+  /** Block content of a long-form document (notebook kind 'doc'). */
+  doc?: DocBlock[];
   bookmarked: boolean;
   trashedAt?: number | null;
   createdAt: number;
@@ -186,6 +188,29 @@ export interface StickyObj extends BaseObj {
   rotation: number;
   color: string;
   text: string;
+}
+
+export type DocBlockType = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'ol' | 'check' | 'quote' | 'code' | 'callout' | 'divider' | 'toc' | 'table' | 'image';
+
+/**
+ * One block of a long-form document. Text lives in `html`, a sanitized inline
+ * subset (b, i, u, s, code, mark, a, br) — see lib/doc.ts.
+ */
+export interface DocBlock {
+  id: ID;
+  type: DocBlockType;
+  html?: string;
+  checked?: boolean;
+  /** list nesting level 0..3 */
+  indent?: number;
+  /** table: rows of cell html; first row is the header when `header` */
+  rows?: string[][];
+  header?: boolean;
+  /** image */
+  assetId?: ID;
+  /** image width in % of the text column */
+  width?: number;
+  caption?: string;
 }
 
 export type PageObject = StrokeObj | ShapeObj | TextObj | ImageObj | StickyObj;
