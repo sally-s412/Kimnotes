@@ -26,6 +26,7 @@ import {
   IcFocus,
   IcLayers,
   IcLock,
+  IcSpark,
   IcMore,
   IcPdf,
   IcPlus,
@@ -53,6 +54,8 @@ import { setEditor, useEditor, type Tool } from './state';
 import { Thumbnails, useOpenPage } from './Thumbnails';
 import { Toolbar } from './Toolbar';
 import { DocEditor } from './DocEditor';
+import { KimPanel, OcrButton } from './KimPanel';
+import { useKim } from '../lib/kim';
 import { PdfSelectionBar } from './PdfSelectionBar';
 import { exportDocHtml, exportDocMarkdown, printDoc } from './docExport';
 import { exportLibrary } from '../lib/backup';
@@ -106,6 +109,7 @@ function toggleLock(session: DocSession) {
 
 function SelectionBar({ session }: { session: DocSession }) {
   const t = useT();
+  const kimOn = useKim((s) => !!s.configured);
   const sel = useEditor((s) => s.selection);
   useSessionVersion(session);
   if (!sel) return null;
@@ -141,6 +145,7 @@ function SelectionBar({ session }: { session: DocSession }) {
       >
         <IcDownload size={18} />
       </button>
+      {kimOn && <OcrButton session={session} pageId={page.id} ids={sel.ids} />}
       <button className="icon-btn sm danger" title={t('delete')} aria-label={t('delete')} onClick={() => deleteSelection(session)}>
         <IcTrash size={18} />
       </button>
@@ -283,6 +288,7 @@ export function EditorView() {
   const session = nb && !gated ? getSession(nb.id) : null;
   useSessionVersion(session);
   const openPage = useOpenPage(session);
+  const kimOn = useKim((s) => !!s.configured);
   const flip = settings.pageMode === 'flip';
   const order = session?.order() ?? [];
   const curId = ed.currentPageId && order.includes(ed.currentPageId) ? ed.currentPageId : (active?.pageId && order.includes(active.pageId) ? active.pageId : order[0]) ?? null;
@@ -448,6 +454,7 @@ export function EditorView() {
     { label: t('outline'), icon: <IcBookmark size={18} />, checked: ed.panel === 'outline', onClick: () => setEditor({ panel: ed.panel === 'outline' ? null : 'outline' }) },
     { label: t('recordings'), icon: <IcMic size={18} />, checked: ed.panel === 'audio', onClick: () => setEditor({ panel: ed.panel === 'audio' ? null : 'audio' }) },
     { label: t('pageTrash'), icon: <IcTrash size={18} />, checked: ed.panel === 'trash', onClick: () => setEditor({ panel: ed.panel === 'trash' ? null : 'trash' }) },
+    ...(kimOn ? [{ label: 'Kim AI', icon: <IcSpark size={18} />, checked: ed.panel === 'kim', onClick: () => setEditor({ panel: ed.panel === 'kim' ? null : 'kim' }) } as MenuItem] : []),
     { sep: true },
     side
       ? { label: t('closeSide'), icon: <IcSplit size={18} />, onClick: () => setEditor({ side: null }) }
@@ -470,7 +477,8 @@ export function EditorView() {
   const docMoreItems: MenuItem[] = [
     { label: t('readMode'), icon: <IcEye size={18} />, checked: ed.readMode, onClick: () => setEditor({ readMode: !ed.readMode }) },
     { label: t('focusMode'), icon: <IcFocus size={18} />, checked: ed.focus, onClick: () => setEditor({ focus: !ed.focus }) },
-    { label: t('docToc'), icon: <IcBookmark size={18} />, checked: ed.panel !== 'trash', onClick: () => setEditor({ panel: ed.panel === 'trash' ? 'outline' : 'trash' }) },
+    { label: t('docToc'), icon: <IcBookmark size={18} />, checked: ed.panel === null || ed.panel === 'outline', onClick: () => setEditor({ panel: ed.panel === null || ed.panel === 'outline' ? 'trash' : 'outline' }) },
+    ...(kimOn ? [{ label: 'Kim AI', icon: <IcSpark size={18} />, checked: ed.panel === 'kim', onClick: () => setEditor({ panel: ed.panel === 'kim' ? null : 'kim' }) } as MenuItem] : []),
     { sep: true },
     side
       ? { label: t('closeSide'), icon: <IcSplit size={18} />, onClick: () => setEditor({ side: null }) }
@@ -490,7 +498,7 @@ export function EditorView() {
   const main = isDoc ? (
     <div className="editor-main doc-main">
       {/* 'trash' doubles as "outline hidden" for documents, which have no page trash */}
-      <DocEditor session={session} readOnly={readOnly} showOutline={ed.panel !== 'trash' && !ed.focus} />
+      <DocEditor session={session} readOnly={readOnly} showOutline={ed.panel !== 'trash' && ed.panel !== 'kim' && !ed.focus} />
       {ed.focus && (
         <button className="btn btn-ghost exit-focus" onClick={() => setEditor({ focus: false })}>
           {t('exitFocus')}
@@ -669,6 +677,7 @@ export function EditorView() {
         {ed.panel === 'outline' && !isDoc && <OutlinePanel session={session} onOpen={(id) => (flip ? setEditor({ currentPageId: id }) : openPage(id))} />}
         {ed.panel === 'trash' && !isDoc && <TrashPanel session={session} />}
         {ed.panel === 'audio' && !isDoc && <AudioPanel session={session} />}
+        {ed.panel === 'kim' && kimOn && <KimPanel session={session} pageId={curId} onOpenPage={(id) => (flip ? setEditor({ currentPageId: id }) : openPage(id))} />}
       </div>
       {narrow && !ed.focus && !isDoc && (
         <MobilePageBar session={session} curIdx={curIdx} total={order.length} onPrev={() => goto(-1)} onNext={() => goto(1)} />

@@ -117,3 +117,4 @@ export const IcNumbers = (p: P) => <I {...p}><path d="M10 6.5h10M10 12h10M10 17.
 export const IcCheckbox = (p: P) => <I {...p}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8 12 3 3 5-6" /></I>;
 export const IcArrowUp = (p: P) => <I {...p}><path d="M12 19V5M6 11l6-6 6 6" /></I>;
 export const IcArrowDown = (p: P) => <I {...p}><path d="M12 5v14M6 13l6 6 6-6" /></I>;
+export const IcSpark = (p: P) => <I {...p}><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z" /><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" /></I>;

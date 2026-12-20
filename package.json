@@ -13,6 +13,7 @@
     "check": "tsc -b && vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@fontsource/be-vietnam-pro": "^5.3.1",
     "@fontsource/dancing-script": "^5.3.1",
     "@fontsource/noto-sans-kr": "^5.3.2",

@@ -228,6 +228,10 @@ export async function initApp() {
   }
   set({ ready: true });
   installAutoRelock();
+  void import('./kim').then((m) => {
+    void m.checkKim();
+    window.addEventListener('online', () => void m.checkKim());
+  });
   window.addEventListener('popstate', () => {
     let r = hashToRoute(location.hash);
     if (r.name === 'editor' && get().settings.tabs.length === 0) r = { name: 'library', folderId: null };

@@ -7,6 +7,7 @@ import { paperStats } from '../lib/papers';
 import { choiceDialog, toast, updateSettings, useApp, useT } from '../lib/store';
 import type { Lang, ThemePref } from '../lib/types';
 import { downloadBlob } from '../editor/render';
+import { checkKim, getKimCode, setKimCode, useKim } from '../lib/kim';
 import { bioAvailable, changePin, disableBio, enrollBio, relockAll, removePin, setupPin, useLock, verifyOwner } from '../lib/lock';
 import { IcCloudOff, IcDownload, IcKeyboard, IcLock, IcMenu, IcUpload } from './Icons';
 
@@ -28,6 +29,9 @@ export function SettingsView() {
   const ps = paperStats();
 
   const [bio, setBio] = useState(false);
+  const kim = useKim();
+  const [code, setCode] = useState(getKimCode);
+  useEffect(() => void checkKim(), []);
   const unlockedCount = useLock((x) => x.unlocked.length);
   const privateCount = useApp((st) => st.notebooks.filter((n) => n.locked && !n.trashedAt).length);
   useEffect(() => void bioAvailable().then(setBio), []);
@@ -197,12 +201,22 @@ export function SettingsView() {
         <h2>{t('services')}</h2>
         <p className="muted">{t('servicesDesc')}</p>
         <ul className="svc">
-          {[t('syncService'), t('aiService'), t('ocrService')].map((x) => (
-            <li key={x}>
-              <IcCloudOff size={18} /> <span>{x}</span> <em>{t('notConfigured')}</em>
-            </li>
-          ))}
+          <li data-testid="svc-ai">
+            <IcCloudOff size={18} /> <span>{t('aiService')}</span>{' '}
+            <em className={kim.configured ? 'ok' : ''}>{kim.configured === null ? t('kimChecking') : kim.configured ? t('kimReady') : t('notConfigured')}</em>
+          </li>
+          <li>
+            <IcCloudOff size={18} /> <span>{t('syncService')}</span> <em>{t('notConfigured')}</em>
+          </li>
         </ul>
+        {kim.configured === false && <p className="muted" style={{ fontSize: 13 }}>{t('kimSetupHint')}</p>}
+        {kim.configured && kim.needsCode && (
+          <>
+            <label className="field-label" htmlFor="kimcode">{t('kimCode')}</label>
+            <input id="kimcode" className="input" type="password" autoComplete="off" style={{ maxWidth: 320 }} value={code} onChange={(e) => (setCode(e.target.value), setKimCode(e.target.value))} />
+            <p className="muted" style={{ fontSize: 13 }}>{t('kimCodeDesc')}</p>
+          </>
+        )}
       </section>
 
       <section className="set-card">

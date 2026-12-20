@@ -10,7 +10,7 @@ import type { DocSession } from './session';
 import { useSessionVersion } from './session';
 import { setEditor, useEditor } from './state';
 
-function PanelShell({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+export function PanelShell({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
   const t = useT();
   return (
     <aside className="side-panel" aria-label={title}>
