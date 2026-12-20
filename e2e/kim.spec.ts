@@ -5,7 +5,7 @@ import { drawStroke, inkCount, openApp, openNotebook } from './helpers';
 async function mockKim(page: Page, sent: Record<string, unknown>[]) {
   await page.route('**/api/kim', async (route) => {
     const req = route.request();
-    if (req.method() === 'GET') return route.fulfill({ json: { configured: true, needsCode: false } });
+    if (req.method() === 'GET') return route.fulfill({ json: { configured: true, needsCode: false, provider: 'gemini' } });
     const body = req.postDataJSON() as Record<string, unknown>;
     sent.push(body);
     if (body.task === 'summary') return route.fulfill({ json: { kind: 'text', text: 'Tóm tắt: họp đội thiết kế lúc chín giờ.' } });
@@ -23,7 +23,7 @@ test('Kim AI is hidden when the server is not set up', async ({ page }) => {
   await expect(page.getByRole('menu').getByText('Kim AI')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.goto('/#/settings');
-  await expect(page.getByTestId('svc-ai')).toContainText('Chưa cấu hình');
+  await expect(page.getByText('ANTHROPIC_API_KEY')).toHaveCount(0);
 });
 
 test('Kim AI: asks before sending, summarizes the page, answers with page links, inserts the result', async ({ page }) => {
@@ -49,6 +49,8 @@ test('Kim AI: asks before sending, summarizes the page, answers with page links,
   expect(sent).toHaveLength(0);
 
   await panel.getByRole('button', { name: 'Tóm tắt' }).click();
+  await expect(page.getByRole('dialog', { name: 'Gửi tới Kim AI?' })).toContainText('Google Gemini');
+  await expect(page.getByRole('dialog', { name: 'Gửi tới Kim AI?' })).toContainText('gói miễn phí');
   await page.getByRole('dialog', { name: 'Gửi tới Kim AI?' }).getByRole('button', { name: 'Gửi' }).click();
   await expect(page.getByTestId('kim-result')).toContainText('Tóm tắt: họp đội thiết kế');
   expect(sent[0]).toMatchObject({ task: 'summary', lang: 'vi', pages: [{ n: 1 }] });

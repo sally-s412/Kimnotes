@@ -10,8 +10,7 @@ import { downloadBlob } from '../editor/render';
 import { checkKim, getKimCode, setKimCode, useKim } from '../lib/kim';
 import { bioAvailable, changePin, disableBio, enrollBio, relockAll, removePin, setupPin, useLock, verifyOwner } from '../lib/lock';
 import { AccountCard } from './Account';
-import { useSync } from '../lib/sync';
-import { IcCloudOff, IcDownload, IcKeyboard, IcLock, IcMenu, IcUpload } from './Icons';
+import { IcDownload, IcKeyboard, IcLock, IcMenu, IcUpload } from './Icons';
 
 function fmtBytes(n?: number) {
   if (!n && n !== 0) return '—';
@@ -32,7 +31,8 @@ export function SettingsView() {
 
   const [bio, setBio] = useState(false);
   const kim = useKim();
-  const sync = useSync((x) => x.configured);
+  // phones/tablets without a keyboard: shortcuts are meaningless there
+  const touchOnly = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
   const [code, setCode] = useState(getKimCode);
   useEffect(() => void checkKim(), []);
   const unlockedCount = useLock((x) => x.unlocked.length);
@@ -202,28 +202,16 @@ export function SettingsView() {
         )}
       </section>
 
-      <section className="set-card">
-        <h2>{t('services')}</h2>
-        <p className="muted">{t('servicesDesc')}</p>
-        <ul className="svc">
-          <li data-testid="svc-ai">
-            <IcCloudOff size={18} /> <span>{t('aiService')}</span>{' '}
-            <em className={kim.configured ? 'ok' : ''}>{kim.configured === null ? t('kimChecking') : kim.configured ? t('kimReady') : t('notConfigured')}</em>
-          </li>
-          <li>
-            <IcCloudOff size={18} /> <span>{t('syncService')}</span> <em className={sync ? 'ok' : ''}>{sync === null ? t('kimChecking') : sync ? t('kimReady') : t('notConfigured')}</em>
-          </li>
-        </ul>
-        {kim.configured === false && <p className="muted" style={{ fontSize: 13 }}>{t('kimSetupHint')}</p>}
-        {kim.configured && kim.needsCode && (
-          <>
-            <label className="field-label" htmlFor="kimcode">{t('kimCode')}</label>
-            <input id="kimcode" className="input" type="password" autoComplete="off" style={{ maxWidth: 320 }} value={code} onChange={(e) => (setCode(e.target.value), setKimCode(e.target.value))} />
-            <p className="muted" style={{ fontSize: 13 }}>{t('kimCodeDesc')}</p>
-          </>
-        )}
-      </section>
+      {kim.configured && kim.needsCode && (
+        <section className="set-card">
+          <h2>Kim AI</h2>
+          <label className="field-label" htmlFor="kimcode">{t('kimCode')}</label>
+          <input id="kimcode" className="input" type="password" autoComplete="off" style={{ maxWidth: 320 }} value={code} onChange={(e) => (setCode(e.target.value), setKimCode(e.target.value))} />
+          <p className="muted" style={{ fontSize: 13 }}>{t('kimCodeDesc')}</p>
+        </section>
+      )}
 
+      {!touchOnly && (
       <section className="set-card">
         <h2><IcKeyboard size={20} /> {t('keyboardShortcuts')}</h2>
         <dl className="kbd-list">
@@ -233,6 +221,7 @@ export function SettingsView() {
           <dt>P H E L T S</dt><dd>{t('scTools')}</dd>
         </dl>
       </section>
+      )}
 
       <section className="set-card">
         <h2>{t('about')}</h2>

@@ -100,7 +100,7 @@ function Dialog({ d }: { d: DialogReq }) {
     <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && cancel()} onKeyDown={(e) => e.key === 'Escape' && cancel()}>
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={`dlg-${d.id}`}>
         <h2 id={`dlg-${d.id}`}>{d.title}</h2>
-        {d.message && <p>{d.message}</p>}
+        {d.message && <p style={{ whiteSpace: 'pre-line' }}>{d.message}</p>}
         <form
           onSubmit={(e) => {
             e.preventDefault();

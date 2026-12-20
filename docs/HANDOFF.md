@@ -136,20 +136,28 @@ Khuyến nghị trước khi phát hành: chạy lại danh sách luồng ở m�
 | Bảng trắng vô hạn | Có (giới hạn 24 000 px mỗi chiều) | Bảng mở rộng về **cả bốn phía** khi vẽ hoặc kéo sát mép; khi mở rộng sang trái/lên trên, nội dung và lịch sử undo được dời theo nên khung nhìn không nhảy. |
 | Đường nối giữa các hình | Có | Vẽ đường/mũi tên từ trong hình này sang hình kia: hai đầu bám vào mép hình (cả ô chữ, giấy note) và đi theo khi kéo hình. Kéo riêng mũi tên thì nó tách ra. |
 | Sổ riêng tư (khóa) | Có | Menu của sổ › "Đặt làm riêng tư". Lần đầu đặt PIN (≥ 4 ký tự, băm PBKDF2-SHA256 210 000 vòng, có salt). Tùy chọn mở bằng Face ID / Touch ID / Windows Hello (WebAuthn, bắt buộc xác minh người dùng). Sai 5 lần phải chờ 30 giây. Sổ riêng tư bị ẩn khỏi tìm kiếm, nội dung, thumbnail, xuất, nhân bản, chọn sổ, tab khôi phục; tự khóa lại khi ứng dụng ở nền quá 1 phút. **Đây là lớp che trên thiết bị, không phải mã hóa** (ghi rõ trong Cài đặt). Quên PIN: chỉ đặt lại được bằng cách xóa các sổ riêng tư. Bản sao lưu mang theo mã băm PIN để sổ vẫn riêng tư khi khôi phục. |
-| Kim AI | Có, **cần cấu hình máy chủ** (mục 7b) | Tóm tắt, dịch (Việt/Anh/Hàn), việc cần làm, hỏi đáp (kèm số trang, bấm để mở), thẻ ghi nhớ; phạm vi "Trang này" hoặc "Cả sổ"; sao chép hoặc chèn kết quả vào trang. Kim AI đọc chữ gõ, chữ trong PDF và văn bản; nét viết tay cần nhận dạng trước. |
+| Kim AI | Có, **cần một khóa AI trên máy chủ**, có lựa chọn miễn phí (mục 7b) | Tóm tắt, dịch (Việt/Anh/Hàn), việc cần làm, hỏi đáp (kèm số trang, bấm để mở), thẻ ghi nhớ; phạm vi "Trang này" hoặc "Cả sổ"; sao chép hoặc chèn kết quả vào trang. Kim AI đọc chữ gõ, chữ trong PDF và văn bản; nét viết tay cần nhận dạng trước. |
 | Nhận dạng chữ viết tay (OCR) | Có, cùng điều kiện với Kim AI | Lasso chọn nét › nút "Aa" (Nhận dạng chữ) › xem và sửa › chèn bên dưới hoặc thay nét viết bằng chữ (một bước undo). Chỉ gửi ảnh của vùng đã chọn. |
 
 ### 7b. Bật Kim AI trên Vercel
 
-1. Vercel › Project › Settings › Environment Variables: thêm `ANTHROPIC_API_KEY` (khóa API Anthropic của bạn). Khóa chỉ nằm ở hàm máy chủ, không bao giờ gửi xuống trình duyệt.
-2. Nên thêm `KIM_ACCESS_CODE` (một mã bất kỳ). Nếu không đặt, ai biết địa chỉ trang đều dùng được khóa của bạn. Khi có mã, người dùng nhập mã một lần trong Cài đặt › Dịch vụ (mã chỉ lưu trên thiết bị đó).
-3. Triển khai lại (Redeploy). Cài đặt › Dịch vụ sẽ hiện Kim AI "Sẵn sàng", và mục "Kim AI" xuất hiện trong menu "…" của trình soạn thảo.
+**Miễn phí (khuyên dùng): Google Gemini.**
+1. Mở https://aistudio.google.com/apikey, đăng nhập Google, bấm **Create API key**. Gói miễn phí không cần thẻ thanh toán.
+2. Vercel › Project › Settings › Environment Variables: thêm `GEMINI_API_KEY` = khóa vừa tạo. Khóa chỉ nằm ở hàm máy chủ, không bao giờ gửi xuống trình duyệt.
+3. Nên thêm `KIM_ACCESS_CODE` (một mã bất kỳ), để người lạ biết địa chỉ trang không dùng hết hạn mức của bạn. Khi có mã, mục "Kim AI" trong Cài đặt hiện ô nhập mã (mã chỉ lưu trên thiết bị đó).
+4. **Redeploy**. Mục "Kim AI" xuất hiện trong menu "…" của trình soạn thảo, và nút "Aa" (nhận dạng chữ) khi chọn nét bằng lasso.
 
-Khi chưa cấu hình, Kim AI và nút nhận dạng chữ **bị ẩn** khỏi luồng chính; Cài đặt ghi "Chưa cấu hình" và hướng dẫn biến cần đặt. Khi chạy `npm run dev`/`preview` tại máy, không có hàm `/api`, nên Kim AI cũng ẩn.
+Mặc định dùng `gemini-flash-latest` (mô hình Flash hiện hành của Google; nếu tên này không còn thì tự chuyển sang `gemini-2.5-flash`). Muốn cố định mô hình khác thì đặt `GEMINI_MODEL`.
 
-Quyền riêng tư: mọi thứ xử lý tại máy. Chỉ khi người dùng bấm một hành động Kim AI và đồng ý ở hộp thoại "Gửi tới Kim AI?" thì nội dung đã nêu (chữ của trang này / cả sổ, hoặc ảnh vùng chọn) mới được gửi qua máy chủ của ứng dụng tới Anthropic. Hàm máy chủ kiểm tra và giới hạn kích thước đầu vào, coi nội dung ghi chú là dữ liệu chứ không phải lệnh, và không trả lỗi gốc của dịch vụ về trình duyệt. Mô hình dùng: `claude-opus-5-5`, có cơ chế chuyển mô hình dự phòng phía máy chủ nếu yêu cầu bị từ chối.
+Giới hạn của gói miễn phí: số yêu cầu mỗi phút và mỗi ngày có hạn (Google thay đổi theo thời gian, xem trong AI Studio). Khi vượt, Kim AI báo "đang bận, thử lại sau". **Ở gói miễn phí, Google có thể lưu và dùng nội dung được gửi để cải thiện dịch vụ**; hộp thoại "Gửi tới Kim AI?" ghi rõ điều này và nhắc không gửi thông tin nhạy cảm. Muốn tránh, bật thanh toán cho dự án Google (gói trả phí không dùng dữ liệu như vậy) hoặc dùng Anthropic.
 
-**Chưa kiểm tra với khóa thật**: phiên làm việc này không có khóa API, nên e2e dùng máy chủ giả lập (`page.route`), còn hàm máy chủ được kiểm tra bằng unit test và bằng bản `vercel build` chạy tại máy (không gọi tới Anthropic). Sau khi đặt khóa trên Vercel, nên thử một lần: Tóm tắt một trang có chữ, và Nhận dạng chữ một dòng viết tay.
+**Trả phí: Anthropic.** Đặt `ANTHROPIC_API_KEY` thay vì `GEMINI_API_KEY` (mô hình `claude-opus-5-5`, có chuyển mô hình dự phòng phía máy chủ nếu yêu cầu bị từ chối). Nếu đặt cả hai thì Gemini được dùng.
+
+Khi chưa có khóa, Kim AI và nút nhận dạng chữ **bị ẩn**. Cài đặt không còn hiển thị thông tin cấu hình kỹ thuật (tên biến môi trường, trạng thái dịch vụ); các bước bật nằm trong tài liệu này. Khi chạy `npm run dev`/`preview` tại máy, không có hàm `/api`, nên Kim AI cũng ẩn.
+
+Quyền riêng tư: mọi thứ xử lý tại máy. Chỉ khi người dùng bấm một hành động Kim AI và đồng ý ở hộp thoại "Gửi tới Kim AI?" (ghi tên dịch vụ: Google Gemini hoặc Anthropic Claude) thì nội dung đã nêu (chữ của trang này / cả sổ, hoặc ảnh vùng chọn) mới được gửi qua máy chủ của ứng dụng. Hàm máy chủ kiểm tra và giới hạn kích thước đầu vào, coi nội dung ghi chú là dữ liệu chứ không phải lệnh, và không trả lỗi gốc của dịch vụ về trình duyệt.
+
+**Đã kiểm tra:** unit test cho cả hai đường (Gemini: dựng yêu cầu, chế độ JSON, OCR chỉ gửi ảnh, khóa nằm trong header chứ không trong URL, chuyển mô hình khi 404, lỗi hạn mức/khóa sai/bị chặn/quá dài); gọi thật tới máy chủ Gemini bằng khóa giả thì nhận đúng lỗi "khóa không hợp lệ". **Chưa thử với khóa Gemini thật**; sau khi đặt khóa, nên thử một lần: Tóm tắt một trang có chữ, và Nhận dạng chữ một dòng viết tay.
 
 ### 7c. Vẫn chưa làm, và lý do
 
@@ -175,7 +183,7 @@ Quyền riêng tư: mọi thứ xử lý tại máy. Chỉ khi người dùng b�
 1. Vercel › Project `kimnotes` › tab **Storage** › **Create Database** › chọn **Neon** (Postgres, có gói miễn phí) › Connect vào project. Vercel tự thêm biến `DATABASE_URL` (và `POSTGRES_URL`).
 2. Tùy chọn: thêm biến `KIM_SIGNUP_CODE` = một mã mời. Khi có biến này, chỉ người biết mã mới tạo được tài khoản. **Nên đặt** nếu không muốn người lạ đăng ký và dùng database của bạn.
 3. **Redeploy**. Bảng dữ liệu được tạo tự động ở lần gọi đầu tiên.
-4. Kiểm tra: mở https://kimnotes.vercel.app. Màn **đăng nhập** hiện ra trước khi vào thư viện; tạo tài khoản rồi vào Cài đặt › Dịch vụ › Đồng bộ ghi "Sẵn sàng".
+4. Kiểm tra: mở https://kimnotes.vercel.app. Màn **đăng nhập** hiện ra trước khi vào thư viện; tạo tài khoản; thanh bên ghi "Đã đồng bộ".
 
 Khi chưa có database, mọi thứ về tài khoản, chia sẻ và lịch sử **bị ẩn**, và **không có màn đăng nhập** (ứng dụng mở thẳng thư viện như 1.1); Cài đặt ghi rõ "Máy chủ đồng bộ chưa được cấu hình (cần DATABASE_URL)".
 

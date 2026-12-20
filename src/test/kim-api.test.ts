@@ -8,6 +8,7 @@ const env = process.env;
 afterEach(() => {
   delete env.ANTHROPIC_API_KEY;
   delete env.KIM_ACCESS_CODE;
+  delete env.GEMINI_API_KEY;
 });
 
 describe('/api/kim', () => {
@@ -17,7 +18,7 @@ describe('/api/kim', () => {
     env.KIM_ACCESS_CODE = 'abc';
     const r = GET();
     const text = await r.text();
-    expect(JSON.parse(text)).toEqual({ configured: true, needsCode: true });
+    expect(JSON.parse(text)).toEqual({ configured: true, needsCode: true, provider: 'anthropic' });
     expect(text).not.toContain('sk-test');
   });
   it('refuses without a key, with a wrong code, and with bad input (before calling the API)', async () => {
@@ -30,5 +31,12 @@ describe('/api/kim', () => {
     const bad = await post({ task: 'nope' }, { 'x-kim-code': 'abc' });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toMatchObject({ code: 'bad_request' });
+  });
+  it('prefers the free Gemini key when it is set', async () => {
+    env.ANTHROPIC_API_KEY = 'sk-test-secret';
+    env.GEMINI_API_KEY = 'AIza-test-secret';
+    const text = await GET().text();
+    expect(JSON.parse(text)).toEqual({ configured: true, needsCode: false, provider: 'gemini' });
+    expect(text).not.toContain('AIza');
   });
 });

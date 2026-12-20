@@ -13,9 +13,11 @@ interface KimState {
   /** null while unknown (offline or not checked yet) */
   configured: boolean | null;
   needsCode: boolean;
+  /** which AI service the server uses, named in the consent dialog */
+  provider: 'gemini' | 'anthropic' | null;
   consented: Set<string>;
 }
-export const useKim = create<KimState>(() => ({ configured: null, needsCode: false, consented: new Set() }));
+export const useKim = create<KimState>(() => ({ configured: null, needsCode: false, provider: null, consented: new Set() }));
 
 const CODE_KEY = 'kimnotes.kimCode';
 export const getKimCode = () => localStorage.getItem(CODE_KEY) ?? '';
@@ -30,8 +32,9 @@ export async function checkKim() {
     clearTimeout(timer);
     const type = r.headers.get('content-type') ?? '';
     if (!r.ok || !type.includes('json')) return useKim.setState({ configured: false });
-    const j = (await r.json()) as { configured?: boolean; needsCode?: boolean };
-    useKim.setState({ configured: !!j.configured, needsCode: !!j.needsCode });
+    const j = (await r.json()) as { configured?: boolean; needsCode?: boolean; provider?: string };
+    const provider = j.provider === 'gemini' || j.provider === 'anthropic' ? j.provider : null;
+    useKim.setState({ configured: !!j.configured, needsCode: !!j.needsCode, provider });
   } catch {
     useKim.setState({ configured: false });
   }
@@ -81,7 +84,10 @@ export async function callKim(req: KimRequest, signal?: AbortSignal): Promise<Ki
  */
 export async function consentToSend(scopeKey: string, what: string): Promise<boolean> {
   if (useKim.getState().consented.has(scopeKey)) return true;
-  const ok = await confirmDialog(t('kimConsentTitle'), t('kimConsentMsg', { what }), { okLabel: t('kimSend') });
+  const provider = useKim.getState().provider;
+  const name = provider === 'gemini' ? 'Google Gemini' : provider === 'anthropic' ? 'Anthropic Claude' : 'AI';
+  const msg = t('kimConsentMsg', { what, provider: name }) + (provider === 'gemini' ? `\n\n${t('kimFreeNote')}` : '');
+  const ok = await confirmDialog(t('kimConsentTitle'), msg, { okLabel: t('kimSend') });
   if (ok) useKim.setState((s) => ({ consented: new Set([...s.consented, scopeKey]) }));
   return ok;
 }
