@@ -8,7 +8,11 @@ describe('collections are real and distinct', () => {
     const svgs = new Set(all.map((p) => p.svg));
     expect(svgs.size).toBe(all.length);
     const st = coverStats();
-    expect(st.colorways).toBeGreaterThanOrEqual(100);
+    expect(st.designs).toBeGreaterThanOrEqual(100);
+    expect(st.colorways).toBeGreaterThanOrEqual(300);
+    // designs are distinct: the first colorway of every design differs
+    const firsts = new Set(all.filter((p) => p.id.endsWith('-1')).map((p) => p.svg));
+    expect(firsts.size).toBe(st.designs);
     console.info(`covers: ${st.designs} designs, ${st.colorways} presets`);
   });
   it('papers: every layout renders a different SVG', () => {

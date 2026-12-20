@@ -3,16 +3,10 @@
 // A "design" is a distinct layout/illustration; each design ships in several
 // colorways. We report both numbers honestly (see coverStats()).
 
-export type CoverCategory =
-  | 'minimal'
-  | 'fabric'
-  | 'photo'
-  | 'art'
-  | 'nature'
-  | 'geometric'
-  | 'abstract'
-  | 'astronomy'
-  | 'korean';
+import { f, noise, noiseOverlay, type CoverCategory, type Design } from './coverKit';
+import { MORE_DESIGNS } from './covers2';
+
+export type { CoverCategory };
 
 export interface CoverPreset {
   id: string;
@@ -24,19 +18,6 @@ export interface CoverPreset {
   /** dominant color, used for bookmark ribbon + placeholders */
   tone: string;
   svg: string;
-}
-
-interface Pal {
-  c: string[];
-  ink: string;
-}
-
-interface Design {
-  id: string;
-  cat: CoverCategory;
-  name: string;
-  pals: Pal[];
-  render: (c: string[], r: () => number) => string;
 }
 
 export const COVER_W = 300;
@@ -57,11 +38,7 @@ function hash(s: string) {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
 }
-const f = (n: number) => Math.round(n * 10) / 10;
 
-const noiseOverlay = (op = 0.12) =>
-  `<filter id="nz"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 ${op} 0"/></filter>`;
-const noise = `<rect width="300" height="420" filter="url(#nz)" style="mix-blend-mode:overlay"/>`;
 
 const D: Design[] = [];
 const add = (d: Design) => D.push(d);
@@ -718,6 +695,8 @@ add({
     return s;
   },
 });
+
+D.push(...MORE_DESIGNS);
 
 /* ─────────────────────────────────────────── */
 
