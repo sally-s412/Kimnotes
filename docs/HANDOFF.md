@@ -164,5 +164,5 @@ Quyền riêng tư: mọi thứ xử lý tại máy. Chỉ khi người dùng b�
 - **Font.** Tự host qua @fontsource: Be Vietnam Pro, Noto Sans KR, Noto Serif, Playfair Display, Patrick Hand, Dancing Script; các font có bộ ký tự tiếng Việt. Font tiếng Hàn được cache khi dùng lần đầu, không precache toàn bộ.
 - **Toạ độ.** Đối tượng lưu theo toạ độ trang (px ở 96 dpi), tách biệt khỏi nền giấy hoặc PDF. Thu phóng chỉ tác động lúc hiển thị.
 - **Undo.** Mỗi nét là một bước undo. Undo tách riêng theo từng sổ.
-- **Mã nguồn.** GitHub `sally-s412/Kimnotes`. Bản 1.0 ở `main` và `claude/kimnotes-v1`; bản 1.1 ở `claude/kimnotes-v1.1` (chưa gộp vào `main`).
+- **Mã nguồn.** GitHub `sally-s412/Kimnotes`. Bản 1.0 ở `claude/kimnotes-v1`; bản 1.1 đã gộp vào `main` (nhánh làm việc: `claude/kimnotes-v1.1`).
 - **Triển khai.** `vercel.json` cấu hình build Vite và header; hàm `api/kim.ts` chạy tối đa 60 giây.
