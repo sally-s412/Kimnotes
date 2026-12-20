@@ -6,8 +6,15 @@
 import { KIM_SYSTEM, KimError, kimPrompt, readKimText, type KimRequest, type KimResult } from './kim.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
-/** `gemini-flash-latest` follows Google's current Flash model; the next one is a pinned fallback. */
-export const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash'];
+/**
+ * `*-latest` aliases follow Google's current models. Flash first; on the free tier it is often
+ * overloaded or out of quota, so Flash-Lite (fast, separate quota) takes over.
+ * Each try gets its own time budget so both fit in the 60 s function limit.
+ */
+export const GEMINI_MODELS: { model: string; timeoutMs: number }[] = [
+  { model: 'gemini-flash-latest', timeoutMs: 22_000 },
+  { model: 'gemini-flash-lite-latest', timeoutMs: 33_000 },
+];
 
 export class GeminiHttpError extends Error {
   status: number;
@@ -50,12 +57,12 @@ export function readGeminiReply(req: KimRequest, r: GeminiReply): KimResult {
   return readKimText(req, text);
 }
 
-async function call(model: string, key: string, body: unknown, fetcher: typeof fetch): Promise<GeminiReply> {
+async function call(model: string, timeoutMs: number, key: string, body: unknown, fetcher: typeof fetch): Promise<GeminiReply> {
   const r = await fetcher(`${API}/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(55_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (r.ok) return (await r.json()) as GeminiReply;
   const j = (await r.json().catch(() => ({}))) as { error?: { status?: string; message?: string; details?: { reason?: string }[] } };
@@ -65,17 +72,22 @@ async function call(model: string, key: string, body: unknown, fetcher: typeof f
 
 export async function runKimGemini(req: KimRequest, key: string, opts: { model?: string; fetcher?: typeof fetch } = {}): Promise<KimResult> {
   const body = buildGeminiBody(req);
-  const models = opts.model ? [opts.model] : GEMINI_MODELS;
+  const models = opts.model ? [{ model: opts.model, timeoutMs: 55_000 }] : GEMINI_MODELS;
   const fetcher = opts.fetcher ?? fetch;
   for (let i = 0; ; i++) {
     try {
-      return readGeminiReply(req, await call(models[i], key, body, fetcher));
+      return readGeminiReply(req, await call(models[i].model, models[i].timeoutMs, key, body, fetcher));
     } catch (e) {
-      // model renamed or retired: try the next one
-      if (e instanceof GeminiHttpError && e.status === 404 && i + 1 < models.length) continue;
+      if (i + 1 < models.length && retryable(e)) continue;
       throw e;
     }
   }
+}
+
+/** Worth trying the next model: retired (404), out of quota (429), overloaded (5xx) or too slow. */
+function retryable(e: unknown) {
+  if (e instanceof GeminiHttpError) return e.status === 404 || e.status === 429 || e.status >= 500;
+  return e instanceof Error && e.name === 'TimeoutError';
 }
 
 /** Map Gemini failures to what the browser should see (never the key or the raw upstream body). */

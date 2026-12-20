@@ -147,7 +147,7 @@ Khuyến nghị trước khi phát hành: chạy lại danh sách luồng ở m�
 3. Nên thêm `KIM_ACCESS_CODE` (một mã bất kỳ), để người lạ biết địa chỉ trang không dùng hết hạn mức của bạn. Khi có mã, mục "Kim AI" trong Cài đặt hiện ô nhập mã (mã chỉ lưu trên thiết bị đó).
 4. **Redeploy**. Mục "Kim AI" xuất hiện trong menu "…" của trình soạn thảo, và nút "Aa" (nhận dạng chữ) khi chọn nét bằng lasso.
 
-Mặc định dùng `gemini-flash-latest` (mô hình Flash hiện hành của Google; nếu tên này không còn thì tự chuyển sang `gemini-2.5-flash`). Muốn cố định mô hình khác thì đặt `GEMINI_MODEL`.
+Mặc định dùng `gemini-flash-latest` (mô hình Flash hiện hành của Google). Ở gói miễn phí Flash hay bị quá tải hoặc hết hạn mức; khi đó (hoặc khi quá 22 giây) Kim AI tự chuyển sang `gemini-flash-lite-latest`, nhanh và có hạn mức riêng. Đã thử với khóa thật: việc cần làm, hỏi đáp kèm số trang, nhận dạng chữ đều đúng. Muốn cố định mô hình khác thì đặt `GEMINI_MODEL`.
 
 Giới hạn của gói miễn phí: số yêu cầu mỗi phút và mỗi ngày có hạn (Google thay đổi theo thời gian, xem trong AI Studio). Khi vượt, Kim AI báo "đang bận, thử lại sau". **Ở gói miễn phí, Google có thể lưu và dùng nội dung được gửi để cải thiện dịch vụ**; hộp thoại "Gửi tới Kim AI?" ghi rõ điều này và nhắc không gửi thông tin nhạy cảm. Muốn tránh, bật thanh toán cho dự án Google (gói trả phí không dùng dữ liệu như vậy) hoặc dùng Anthropic.
 
@@ -157,7 +157,7 @@ Khi chưa có khóa, Kim AI và nút nhận dạng chữ **bị ẩn**. Cài đ�
 
 Quyền riêng tư: mọi thứ xử lý tại máy. Chỉ khi người dùng bấm một hành động Kim AI và đồng ý ở hộp thoại "Gửi tới Kim AI?" (ghi tên dịch vụ: Google Gemini hoặc Anthropic Claude) thì nội dung đã nêu (chữ của trang này / cả sổ, hoặc ảnh vùng chọn) mới được gửi qua máy chủ của ứng dụng. Hàm máy chủ kiểm tra và giới hạn kích thước đầu vào, coi nội dung ghi chú là dữ liệu chứ không phải lệnh, và không trả lỗi gốc của dịch vụ về trình duyệt.
 
-**Đã kiểm tra:** unit test cho cả hai đường (Gemini: dựng yêu cầu, chế độ JSON, OCR chỉ gửi ảnh, khóa nằm trong header chứ không trong URL, chuyển mô hình khi 404, lỗi hạn mức/khóa sai/bị chặn/quá dài); gọi thật tới máy chủ Gemini bằng khóa giả thì nhận đúng lỗi "khóa không hợp lệ". **Chưa thử với khóa Gemini thật**; sau khi đặt khóa, nên thử một lần: Tóm tắt một trang có chữ, và Nhận dạng chữ một dòng viết tay.
+**Đã kiểm tra:** unit test cho cả hai đường (Gemini: dựng yêu cầu, chế độ JSON, OCR chỉ gửi ảnh, khóa nằm trong header chứ không trong URL, chuyển mô hình khi 404, lỗi hạn mức/khóa sai/bị chặn/quá dài); gọi thật tới máy chủ Gemini bằng khóa giả thì nhận đúng lỗi "khóa không hợp lệ". Đã thử với khóa Gemini thật (ngoài Vercel).
 
 ### 7c. Vẫn chưa làm, và lý do
 

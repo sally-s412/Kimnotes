@@ -31,8 +31,19 @@ describe('Kim AI on Gemini', () => {
     }) as typeof fetch;
     const req = parseKimRequest({ task: 'qa', lang: 'vi', pages, question: 'Khi nào gửi báo cáo?' });
     expect(await runKimGemini(req, 'AIza-k', { fetcher })).toEqual({ kind: 'answer', answer: 'Trước thứ Sáu.', pages: [1] });
-    expect(calls.map((c) => c.url.split('/').pop())).toEqual(['gemini-flash-latest:generateContent', 'gemini-2.5-flash:generateContent']);
+    expect(calls.map((c) => c.url.split('/').pop())).toEqual(['gemini-flash-latest:generateContent', 'gemini-flash-lite-latest:generateContent']);
     expect(calls.every((c) => c.key === 'AIza-k' && !c.url.includes('AIza'))).toBe(true);
+  });
+  it('moves to Flash-Lite when Flash is overloaded, but not on a bad request', async () => {
+    const req = parseKimRequest({ task: 'summary', lang: 'vi', pages });
+    let n = 0;
+    const busy = (async () => (++n === 1 ? res(503, { error: { status: 'UNAVAILABLE' } }) : res(200, reply('Tóm tắt.')))) as unknown as typeof fetch;
+    expect(await runKimGemini(req, 'k', { fetcher: busy })).toEqual({ kind: 'text', text: 'Tóm tắt.' });
+    expect(n).toBe(2);
+    n = 0;
+    const bad = (async () => (n++, res(400, { error: { status: 'INVALID_ARGUMENT' } }))) as unknown as typeof fetch;
+    await expect(runKimGemini(req, 'k', { fetcher: bad })).rejects.toBeInstanceOf(GeminiHttpError);
+    expect(n).toBe(1);
   });
   it('maps limits, bad keys, blocks and truncation to app errors', async () => {
     const req = parseKimRequest({ task: 'summary', lang: 'vi', pages });
