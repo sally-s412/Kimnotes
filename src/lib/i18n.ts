@@ -361,6 +361,7 @@ const vi = {
   exportHtml: "Xuất trang web (.html)",
   exportPdfPrint: "Xuất PDF (chữ chọn được)",
   printHint: "Trong hộp thoại in, chọn “Lưu thành PDF”.",
+  copied: "Đã sao chép",
 } as const;
 
 export type Key = keyof typeof vi;
@@ -429,6 +430,7 @@ const en: Dict = {
   notebookTab: 'Notebook', pdfTab: 'PDF', stickers: 'Stickers', presets: 'Saved pens', savePreset: 'Save current pen', removePreset: 'Remove pen', fill: 'Fill',
   noFill: 'No fill', holdToShape: 'Hold at the end of a stroke to snap a shape',
   document: "Document", newDocument: "Long text, tables, contents", docParagraph: "Paragraph", docH1: "Heading 1", docH2: "Heading 2", docH3: "Heading 3", docBullets: "Bulleted list", docNumbers: "Numbered list", docTodo: "To-do", docQuote: "Quote", docCallout: "Callout", docCode: "Code block", docTable: "Table", docImage: "Image", docDivider: "Divider", docToc: "Contents", docTocEmpty: "Add headings to build the contents", docSelectFirst: "Select some text first", docLink: "Link", docTurnInto: "Turn into", docInsert: "Insert", docBlockMenu: "Block options", docMoveUp: "Move up", docMoveDown: "Move down", docAddBelow: "Add block below", docFormat: "Text formatting", docStrike: "Strikethrough", docHighlight: "Highlight", docInlineCode: "Inline code", docTitle: "Document title", docStats: "{w} words · {c} characters · about {m} min read", docClickToWrite: "Continue writing", docPlaceholder: "Type, or press / for blocks", docListPlaceholder: "List item", docImageSize: "Image size", docCaption: "Add a caption", docRowAbove: "Insert row above", docRowBelow: "Insert row below", docColLeft: "Insert column left", docColRight: "Insert column right", docDelRow: "Delete row", docDelCol: "Delete column", docTableEdit: "Edit table", docHeaderRow: "Header row", docRow: "Row", docCol: "Column", exportMarkdown: "Export Markdown (.md)", exportHtml: "Export web page (.html)", exportPdfPrint: "Export PDF (selectable text)", printHint: "In the print dialog, choose “Save as PDF”.",
+  copied: "Copied",
 };
 
 const ko: Dict = {
@@ -494,6 +496,7 @@ const ko: Dict = {
   splitView: '화면 분할', notebookTab: '노트북', pdfTab: 'PDF', stickers: '스티커', presets: '저장된 펜', savePreset: '현재 펜 저장', removePreset: '펜 삭제',
   fill: '채우기', noFill: '채우기 없음', holdToShape: '획 끝에서 펜을 멈추면 도형으로 보정됩니다',
   document: "문서", newDocument: "긴 글, 표, 목차", docParagraph: "본문", docH1: "제목 1", docH2: "제목 2", docH3: "제목 3", docBullets: "글머리 목록", docNumbers: "번호 목록", docTodo: "할 일", docQuote: "인용", docCallout: "강조 상자", docCode: "코드 블록", docTable: "표", docImage: "이미지", docDivider: "구분선", docToc: "목차", docTocEmpty: "제목을 추가하면 목차가 만들어집니다", docSelectFirst: "먼저 텍스트를 선택하세요", docLink: "링크", docTurnInto: "변환", docInsert: "삽입", docBlockMenu: "블록 옵션", docMoveUp: "위로 이동", docMoveDown: "아래로 이동", docAddBelow: "아래에 블록 추가", docFormat: "텍스트 서식", docStrike: "취소선", docHighlight: "형광 표시", docInlineCode: "인라인 코드", docTitle: "문서 제목", docStats: "{w}단어 · {c}자 · 약 {m}분 분량", docClickToWrite: "이어서 쓰기", docPlaceholder: "입력하거나 /로 블록 추가", docListPlaceholder: "목록 항목", docImageSize: "이미지 크기", docCaption: "캡션 추가", docRowAbove: "위에 행 삽입", docRowBelow: "아래에 행 삽입", docColLeft: "왼쪽에 열 삽입", docColRight: "오른쪽에 열 삽입", docDelRow: "행 삭제", docDelCol: "열 삭제", docTableEdit: "표 편집", docHeaderRow: "머리글 행", docRow: "행", docCol: "열", exportMarkdown: "Markdown 내보내기 (.md)", exportHtml: "웹 페이지 내보내기 (.html)", exportPdfPrint: "PDF 내보내기 (텍스트 선택 가능)", printHint: "인쇄 창에서 ‘PDF로 저장’을 선택하세요.",
+  copied: "복사됨",
 };
 
 export const dictionaries: Record<Lang, Dict> = { vi, en, ko };

@@ -49,6 +49,34 @@ export interface RenderOpts {
   /** draw only this region (page units) */
   region?: Box;
   background?: boolean;
+  /** when given, every text line drawn is also recorded here (page units) */
+  textOut?: TextRunOut[];
+}
+
+/** A drawn line of text: baseline from (x0,y0) to (x1,y1) in page units, font size in page units. */
+export interface TextRunOut {
+  text: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  size: number;
+}
+
+function recordText(ctx: CanvasRenderingContext2D, out: TextRunOut[], scale: number, region: Box) {
+  const orig = ctx.fillText.bind(ctx);
+  ctx.fillText = (text: string, x: number, y: number, maxWidth?: number) => {
+    if (text.trim()) {
+      const m = ctx.getTransform();
+      const w = ctx.measureText(text).width;
+      const px = parseFloat(/([\d.]+)px/.exec(ctx.font)?.[1] ?? '16');
+      const p0 = m.transformPoint({ x, y });
+      const p1 = m.transformPoint({ x: x + w, y });
+      out.push({ text, x0: p0.x / scale + region.x, y0: p0.y / scale + region.y, x1: p1.x / scale + region.x, y1: p1.y / scale + region.y, size: (px * Math.hypot(m.a, m.b)) / scale });
+    }
+    if (maxWidth === undefined) orig(text, x, y);
+    else orig(text, x, y, maxWidth);
+  };
 }
 
 export async function renderPageToCanvas(page: Page, scale: number, opts: RenderOpts, canvas = document.createElement('canvas')): Promise<HTMLCanvasElement> {
@@ -56,6 +84,7 @@ export async function renderPageToCanvas(page: Page, scale: number, opts: Render
   canvas.width = Math.max(1, Math.round(region.w * scale));
   canvas.height = Math.max(1, Math.round(region.h * scale));
   const ctx = canvas.getContext('2d')!;
+  if (opts.textOut) recordText(ctx, opts.textOut, scale, region);
   ctx.save();
   ctx.scale(scale, scale);
   ctx.translate(-region.x, -region.y);

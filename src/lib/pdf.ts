@@ -62,6 +62,26 @@ export async function renderPdfTextLayer(assetId: string, index: number, w: numb
   return tl;
 }
 
+/** Positioned text of a PDF page in page units (page width `w`), for the export text layer. */
+export async function pdfTextRuns(assetId: string, index: number, w: number): Promise<{ text: string; x0: number; y0: number; x1: number; y1: number; size: number }[]> {
+  const doc = await loadPdf(assetId);
+  const page = await doc.getPage(index + 1);
+  const base = page.getViewport({ scale: 1 });
+  const vp = page.getViewport({ scale: w / base.width });
+  const tc = await page.getTextContent();
+  const out = [];
+  for (const it of tc.items) {
+    if (!('str' in it) || !it.str.trim()) continue;
+    const tx = pdfjs.Util.transform(vp.transform, it.transform);
+    const angle = Math.atan2(tx[1], tx[0]);
+    const size = Math.hypot(tx[2], tx[3]);
+    const len = it.width * vp.scale;
+    out.push({ text: it.str, x0: tx[4], y0: tx[5], x1: tx[4] + Math.cos(angle) * len, y1: tx[5] + Math.sin(angle) * len, size });
+  }
+  page.cleanup();
+  return out;
+}
+
 export interface ImportedPdfPage {
   index: number;
   w: number;
@@ -98,10 +118,78 @@ export async function analysePdf(data: ArrayBuffer, onProgress: (p: number) => v
  * Each page is a raster of the final composition (paper/PDF background +
  * ink + text) at 2× resolution, so Vietnamese/Korean glyphs are exactly what
  * the user saw. Page size is in points (1/72 in) matching the page units. */
+export interface PdfTextRun {
+  text: string;
+  /** baseline start/end and font size, in the same page units as the page size passed in */
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  size: number;
+}
+
+/** ToUnicode CMap for 2-byte codes that are the UTF-16 code unit itself (BMP). */
+function identityToUnicode(): string {
+  const ranges: string[] = [];
+  for (let hi = 0; hi < 256; hi++) {
+    if (hi >= 0xd8 && hi <= 0xdf) continue; // surrogates
+    const h = hi.toString(16).padStart(2, '0').toUpperCase();
+    ranges.push(`<${h}00> <${h}FF> <${h}00>`);
+  }
+  const blocks: string[] = [];
+  for (let i = 0; i < ranges.length; i += 100) {
+    const chunk = ranges.slice(i, i + 100);
+    blocks.push(`${chunk.length} beginbfrange\n${chunk.join('\n')}\nendbfrange`);
+  }
+  return `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /KimNotes-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${blocks.join('\n')}\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend`;
+}
+
 export class PdfWriter {
   private objects: (Uint8Array | null)[] = [];
   private pages: number[] = [];
   private enc = new TextEncoder();
+  private font = 0;
+
+  /**
+   * An invisible (render mode 3) Type0 font whose codes are Unicode code units.
+   * Text drawn with it is never painted but can be searched, selected and copied.
+   */
+  private textFont(): number {
+    if (this.font) return this.font;
+    const cmap = identityToUnicode();
+    const u = this.reserve();
+    this.set(u, [`${u} 0 obj\n<< /Length ${cmap.length} >>\nstream\n${cmap}\nendstream\nendobj\n`]);
+    const fd = this.reserve();
+    this.set(fd, [`${fd} 0 obj\n<< /Type /FontDescriptor /FontName /KimNotesText /Flags 4 /FontBBox [0 -200 1000 800] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 >>\nendobj\n`]);
+    const d = this.reserve();
+    this.set(d, [`${d} 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /KimNotesText /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${fd} 0 R /DW 1000 /CIDToGIDMap /Identity >>\nendobj\n`]);
+    const f = this.reserve();
+    this.set(f, [`${f} 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /KimNotesText /Encoding /Identity-H /DescendantFonts [${d} 0 R] /ToUnicode ${u} 0 R >>\nendobj\n`]);
+    this.font = f;
+    return f;
+  }
+
+  /** PDF operators placing `runs` (page units, y down) as invisible text on a page of ptH points, k points per unit. */
+  private textOps(runs: PdfTextRun[], k: number, ptH: number): string {
+    const ops: string[] = ['BT 3 Tr'];
+    for (const r of runs) {
+      const codes = [...r.text].map((ch) => {
+        const cp = ch.codePointAt(0)!;
+        return (cp > 0xffff || (cp >= 0xd800 && cp <= 0xdfff) ? 0x3f : cp).toString(16).padStart(4, '0');
+      });
+      if (!codes.length) continue;
+      const dx = (r.x1 - r.x0) * k, dy = -(r.y1 - r.y0) * k;
+      const len = Math.hypot(dx, dy);
+      const size = r.size * k;
+      if (len < 0.5 || size < 0.5) continue;
+      const c = dx / len, s = dy / len;
+      const tz = (100 * len) / (codes.length * size);
+      const n = (v: number) => v.toFixed(3);
+      ops.push(`/F1 ${n(size)} Tf ${n(tz)} Tz ${n(c)} ${n(s)} ${n(-s)} ${n(c)} ${n(r.x0 * k)} ${n(ptH - r.y0 * k)} Tm <${codes.join('')}> Tj`);
+    }
+    ops.push('ET');
+    return ops.join('\n');
+  }
 
   private reserve() {
     this.objects.push(null);
@@ -119,16 +207,19 @@ export class PdfWriter {
     this.objects[n - 1] = buf;
   }
 
-  addJpegPage(jpeg: Uint8Array, pxW: number, pxH: number, ptW: number, ptH: number) {
+  /** Add a page showing `jpeg`; optional `text` (in units where the page is `unitW` wide) becomes an invisible, selectable layer. */
+  addJpegPage(jpeg: Uint8Array, pxW: number, pxH: number, ptW: number, ptH: number, text?: { runs: PdfTextRun[]; unitW: number }) {
     const img = this.reserve();
     this.set(img, [`${img} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pxW} /Height ${pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream\nendobj\n']);
-    const content = `q ${ptW.toFixed(2)} 0 0 ${ptH.toFixed(2)} 0 0 cm /Im0 Do Q`;
+    const hasText = !!text?.runs.length;
+    const font = hasText ? this.textFont() : 0;
+    const content = `q ${ptW.toFixed(2)} 0 0 ${ptH.toFixed(2)} 0 0 cm /Im0 Do Q` + (hasText ? '\n' + this.textOps(text!.runs, ptW / text!.unitW, ptH) : '');
     const cs = this.reserve();
     this.set(cs, [`${cs} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`]);
     const pg = this.reserve();
     this.pages.push(pg);
     // parent placeholder "PAGES" replaced at build
-    this.set(pg, [`${pg} 0 obj\n<< /Type /Page /Parent PAGES 0 R /MediaBox [0 0 ${ptW.toFixed(2)} ${ptH.toFixed(2)}] /Resources << /XObject << /Im0 ${img} 0 R >> >> /Contents ${cs} 0 R >>\nendobj\n`]);
+    this.set(pg, [`${pg} 0 obj\n<< /Type /Page /Parent PAGES 0 R /MediaBox [0 0 ${ptW.toFixed(2)} ${ptH.toFixed(2)}] /Resources << /XObject << /Im0 ${img} 0 R >>${font ? ` /Font << /F1 ${font} 0 R >>` : ''} >> /Contents ${cs} 0 R >>\nendobj\n`]);
   }
 
   build(title: string): Blob {

@@ -1,5 +1,5 @@
 import * as DB from '../lib/db';
-import { PdfWriter } from '../lib/pdf';
+import { PdfWriter, pdfTextRuns, type PdfTextRun } from '../lib/pdf';
 import { t, toast, useApp } from '../lib/store';
 import type { Notebook, Page } from '../lib/types';
 import type { Box } from './geometry';
@@ -12,9 +12,18 @@ async function pagesToPdf(pages: Page[], title: string, onProgress: (p: number) 
   const lang = useApp.getState().settings.lang;
   for (let i = 0; i < pages.length; i++) {
     const p = pages[i];
-    const c = await renderPageToCanvas(p, EXPORT_SCALE, { lang });
+    const runs: PdfTextRun[] = [];
+    if (p.background?.type === 'pdf') {
+      // the original PDF's text stays selectable in the export
+      try {
+        runs.push(...(await pdfTextRuns(p.background.assetId, p.background.index, p.w)));
+      } catch {
+        /* text layer is best-effort */
+      }
+    }
+    const c = await renderPageToCanvas(p, EXPORT_SCALE, { lang, textOut: runs });
     const jpeg = new Uint8Array(await (await canvasToBlob(c, 'image/jpeg', 0.9)).arrayBuffer());
-    w.addJpegPage(jpeg, c.width, c.height, p.w * 0.75, p.h * 0.75);
+    w.addJpegPage(jpeg, c.width, c.height, p.w * 0.75, p.h * 0.75, { runs, unitW: p.w });
     c.width = c.height = 0; // free memory early
     onProgress((i + 1) / pages.length);
   }

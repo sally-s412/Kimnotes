@@ -52,6 +52,7 @@ import { setEditor, useEditor, type Tool } from './state';
 import { Thumbnails, useOpenPage } from './Thumbnails';
 import { Toolbar } from './Toolbar';
 import { DocEditor } from './DocEditor';
+import { PdfSelectionBar } from './PdfSelectionBar';
 import { exportDocHtml, exportDocMarkdown, printDoc } from './docExport';
 import { exportLibrary } from '../lib/backup';
 import { downloadBlob } from './render';
@@ -476,6 +477,7 @@ export function EditorView() {
     <div className="editor-main">
       <EditorCanvas session={session} readOnly={readOnly} onlyPageId={flip ? curId : undefined} />
       <SelectionBar session={session} />
+      {ed.tool === 'selectText' && !readOnly && <PdfSelectionBar session={session} />}
       {flip && (
         <>
           <button className="flip-btn prev" onClick={() => goto(-1)} disabled={curIdx <= 0} aria-label={t('flipPrev')}>

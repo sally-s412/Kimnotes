@@ -1220,3 +1220,10 @@
 .editor.read .viewport {
   cursor: default;
 }
+
+/* actions for text selected in a PDF */
+.pdf-sel-bar {
+  position: fixed; z-index: 30; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px;
+  border-radius: 12px; background: var(--menu-bg); border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.pdf-sel-bar .btn { gap: 6px; }

@@ -3,6 +3,21 @@ import { readFileSync } from 'node:fs';
 import { drawStroke, inkCount, openApp, openNotebook, waitSaved } from './helpers';
 import { makePdf } from './fixtures';
 
+async function pdfItems(bytes: Uint8Array, pageNo = 1) {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
+  const pg = await doc.getPage(pageNo);
+  const tc = await pg.getTextContent();
+  return tc.items.flatMap((i) => ('str' in i ? [{ str: i.str, x: i.transform[4], y: i.transform[5] }] : []));
+}
+async function pdfText(bytes: Uint8Array) {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
+  const out: string[] = [];
+  for (let i = 1; i <= doc.numPages; i++) out.push((await (await doc.getPage(i)).getTextContent()).items.map((x) => ('str' in x ? x.str : '')).join(' '));
+  return out;
+}
+
 test('import PDF: per-page size + rotation, text searchable, annotate, export PDF', async ({ page }) => {
   await openApp(page);
   await page.getByRole('button', { name: /Tạo mới/ }).click();
@@ -35,6 +50,28 @@ test('import PDF: per-page size + rotation, text searchable, annotate, export PD
   const bytes = readFileSync(file);
   expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
   expect(bytes.toString('latin1')).toMatch(/\/Count 2/);
+  // the original PDF text stays selectable/searchable in the export
+  const text = await pdfText(bytes);
+  expect(text[0]).toContain('Quarterly report');
+  expect(text[0]).toContain('Revenue grew');
+});
+
+test('exported notebook PDF has a selectable Vietnamese text layer at the right place', async ({ page }) => {
+  await openApp(page);
+  await openNotebook(page, 'Dự án');
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Chia sẻ/ }).click();
+  await page.getByRole('menuitem', { name: /Xuất PDF/ }).click();
+  const bytes = readFileSync(await (await dl).path());
+  const items = await pdfItems(bytes);
+  const title = items.find((i) => i.str.includes('Kế hoạch ra mắt'));
+  expect(title, JSON.stringify(items.slice(0, 5))).toBeTruthy();
+  expect(items.map((i) => i.str).join(' ')).toContain('Duyệt thiết kế');
+  // sample title sits at page units x≈84, top≈104 on an A4 page (794 units = 595.5 pt wide)
+  expect(title!.x).toBeGreaterThan(60);
+  expect(title!.x).toBeLessThan(80);
+  expect(title!.y).toBeGreaterThan(841.9 - 180);
+  expect(title!.y).toBeLessThan(841.9 - 90);
 });
 
 test('backup export → restore into an empty device (copy duplicates)', async ({ page, browser }) => {
@@ -128,4 +165,34 @@ test('works offline after first load (service worker)', async ({ browser }) => {
   await expect(page.locator('.offline-bar')).toBeVisible();
   await openNotebook(page, 'Dự án');
   await ctx.close();
+});
+
+test('select text in an imported PDF and highlight it (one undo step)', async ({ page }) => {
+  await openApp(page);
+  await page.getByRole('button', { name: /Tạo mới/ }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: /Nhập PDF/ }).click();
+  await (await chooser).setFiles({ name: 'Ghi chu.pdf', mimeType: 'application/pdf', buffer: makePdf([['Quarterly report', 'Revenue grew']]) });
+  await expect(page.locator('.page canvas.pdf-layer').first()).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Thêm', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: /Chọn văn bản/ }).click();
+  const span = page.locator('.textLayer span', { hasText: 'Revenue grew' });
+  await expect(span).toBeVisible();
+  const before = await inkCount(page);
+  await span.evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const s = window.getSelection()!;
+    s.removeAllRanges();
+    s.addRange(r);
+  });
+  await page.locator('.pdf-sel-bar').getByRole('button', { name: 'Tô sáng' }).click();
+  await expect.poll(() => inkCount(page)).toBe(before + 1);
+  // the highlight covers the selected words
+  const hl = (await page.locator('.page').first().locator('svg.ink path').last().boundingBox())!;
+  const sb = (await span.boundingBox())!;
+  expect(Math.abs(hl.x - sb.x)).toBeLessThan(sb.height);
+  expect(Math.abs(hl.x + hl.width - (sb.x + sb.width))).toBeLessThan(sb.height);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => inkCount(page)).toBe(before);
 });
