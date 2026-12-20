@@ -7,6 +7,8 @@ import { SearchPanel } from './components/SearchPanel';
 import { CoverStudio } from './components/CoverStudio';
 import { LockHost } from './components/LockDialog';
 import { ShareHost } from './components/ShareDialog';
+import { LoginScreen } from './components/Login';
+import { knownConfigured, useSync } from './lib/sync';
 import { IcCloudOff } from './components/Icons';
 import { LogoMark } from './components/Logo';
 
@@ -89,6 +91,8 @@ export default function App() {
   const searchOpen = useApp((s) => s.searchOpen);
   const lang = useApp((s) => s.settings.lang);
   const sideHidden = useApp((s) => s.sidebarCollapsed);
+  // with accounts on this deployment, nothing of the library shows before signing in
+  const needLogin = useSync((s) => (s.configured ?? knownConfigured()) === true && !s.user);
   useResolvedTheme();
   const editor = route.name === 'editor';
 
@@ -114,6 +118,15 @@ export default function App() {
   }, []);
 
   if (!ready) return <Splash />;
+  if (needLogin)
+    return (
+      <>
+        <Aurora editor={false} />
+        <LoginScreen />
+        <DialogHost />
+        <ToastHost />
+      </>
+    );
 
   return (
     <div className={`app ${editor ? 'in-editor' : ''} ${editor && sideHidden ? 'side-hidden' : ''}`}>

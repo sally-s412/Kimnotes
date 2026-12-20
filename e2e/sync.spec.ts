@@ -12,18 +12,20 @@ async function device(browser: Browser) {
   const ctx = await browser.newContext({ baseURL: BASE, locale: 'vi-VN', serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Thư viện' })).toBeVisible();
+  // a deployment with accounts opens on the login screen, with nothing of a library behind it
+  await expect(page.getByTestId('login')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Thư viện' })).toHaveCount(0);
   return page;
 }
 
 async function account(page: Page, email: string, mode: 'signup' | 'login') {
-  await page.goto('/#/settings');
-  const card = page.getByTestId('account');
-  if (mode === 'signup') await card.getByRole('button', { name: 'Chưa có tài khoản? Tạo mới' }).click();
-  await card.getByLabel('Email').fill(email);
-  await card.getByLabel('Mật khẩu').fill(PW);
-  await card.getByRole('button', { name: mode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập' }).click();
-  await expect(card.getByTestId('account-status')).toContainText('Đã đồng bộ', { timeout: 20_000 });
+  const form = page.getByTestId('auth-form');
+  if (mode === 'signup') await form.getByRole('button', { name: 'Chưa có tài khoản? Tạo mới' }).click();
+  await form.getByLabel('Email').fill(email);
+  await form.getByLabel('Mật khẩu').fill(PW);
+  await form.getByRole('button', { name: mode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập' }).click();
+  await expect(page.getByRole('heading', { name: 'Thư viện' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('sync-line')).toContainText('Đã đồng bộ', { timeout: 20_000 });
 }
 
 /** Run one full sync cycle now (the app also syncs on its own every 20 s and after edits). */
@@ -77,6 +79,24 @@ test.describe('sync', () => {
     await expect(a.locator('.page')).toHaveCount(2);
     await expect.poll(async () => (await inkCount(a, 0)) + (await inkCount(a, 1))).toBe(6);
     await expect(b.getByTestId('sync-line')).toContainText('Đã đồng bộ');
+
+    // signing out leaves nothing on the device; signing back in brings it all back
+    await b.goto('/#/settings');
+    await b.getByTestId('account').getByRole('button', { name: 'Đăng xuất' }).click();
+    await b.getByRole('dialog', { name: 'Đăng xuất' }).getByRole('button', { name: 'Đăng xuất' }).click();
+    await expect(b.getByTestId('login')).toBeVisible();
+    expect(await b.evaluate(async () => {
+      const req = indexedDB.open('kimnotes');
+      const d: IDBDatabase = await new Promise((r) => (req.onsuccess = () => r(req.result)));
+      return new Promise<number>((r) => {
+        const q = d.transaction('pages').objectStore('pages').count();
+        q.onsuccess = () => r(q.result);
+      });
+    })).toBe(0);
+    await b.reload();
+    await expect(b.getByTestId('login')).toBeVisible();
+    await account(b, email, 'login');
+    await expect(b.getByRole('button', { name: 'Mở: Sổ đồng bộ' })).toBeVisible();
   });
 
   test('sharing: invite an editor, view-only role, a view link, and version history', async ({ browser }) => {

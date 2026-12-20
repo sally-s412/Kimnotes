@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { confirmDialog, t, toast, useApp, useT } from '../lib/store';
-import { changePassword, deleteAccount, signIn, signOut, signUp, syncNow, SyncError, useSync } from '../lib/sync';
+import { changePassword, deleteAccount, signIn, signOut, signUp, syncBeforeSignOut, syncNow, SyncError, useSync } from '../lib/sync';
 import { IcCloud, IcCloudOff } from './Icons';
 
 export function syncErrorText(e: unknown): string {
@@ -58,12 +58,6 @@ export function AccountCard() {
   const tt = useT();
   const st = useSync();
   const online = useApp((s) => s.online);
-  const [mode, setMode] = useState<'in' | 'up'>('in');
-  const [email, setEmail] = useState('');
-  const [pw, setPw] = useState('');
-  const [code, setCode] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   useTick();
 
   if (st.configured === null) return null;
@@ -76,51 +70,12 @@ export function AccountCard() {
     );
   }
 
-  const submit = async () => {
-    setErr(null);
-    setBusy(true);
-    try {
-      if (mode === 'in') await signIn(email, pw);
-      else await signUp(email, pw, st.signupNeedsCode ? code : undefined);
-      setPw('');
-    } catch (e) {
-      setErr(syncErrorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   if (!st.user) {
     return (
       <section className="set-card" data-testid="account">
         <h2><IcCloud size={20} /> {tt('account')}</h2>
         <p className="muted">{tt('accountDesc')}</p>
-        <form
-          className="account-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <label className="field-label" htmlFor="acc-email">{tt('email')}</label>
-          <input id="acc-email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          <label className="field-label" htmlFor="acc-pw">{tt('password')}</label>
-          <input id="acc-pw" className="input" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required minLength={mode === 'up' ? 8 : undefined} value={pw} onChange={(e) => setPw(e.target.value)} />
-          {mode === 'up' && st.signupNeedsCode && (
-            <>
-              <label className="field-label" htmlFor="acc-code">{tt('signupCode')}</label>
-              <input id="acc-code" className="input" autoComplete="off" required value={code} onChange={(e) => setCode(e.target.value)} />
-            </>
-          )}
-          {err && <p className="lock-err" role="alert">{err}</p>}
-          <p className="muted" style={{ fontSize: 13 }}>{tt('accountUploadNote')}</p>
-          <div className="account-actions">
-            <button type="submit" className="btn btn-primary" disabled={busy || !online}>{mode === 'in' ? tt('signIn') : tt('signUp')}</button>
-            <button type="button" className="link-btn" onClick={() => (setMode(mode === 'in' ? 'up' : 'in'), setErr(null))}>
-              {mode === 'in' ? tt('noAccount') : tt('haveAccount')}
-            </button>
-          </div>
-        </form>
+        <AuthForm />
         <p className="muted" style={{ marginTop: 12, fontSize: 13 }}>{tt('accountPrivacy')}</p>
       </section>
     );
@@ -144,6 +99,8 @@ export function AccountCard() {
   };
   const doSignOut = async () => {
     if (!(await confirmDialog(tt('signOut'), tt('signOutMsg'), { okLabel: tt('signOut') }))) return;
+    // everything must reach the account first: this device's copy is removed
+    if (!(await syncBeforeSignOut()) && !(await confirmDialog(tt('signOut'), tt('signOutUnsynced'), { okLabel: tt('signOut'), danger: true }))) return;
     await signOut();
   };
   const doDelete = async () => {
@@ -214,5 +171,59 @@ function AccountPromptHost() {
         </div>
       </form>
     </div>
+  );
+}
+
+/** Email + password sign-in / sign-up, used by the login screen and Settings. */
+export function AuthForm({ autoFocus = false }: { autoFocus?: boolean }) {
+  const tt = useT();
+  const st = useSync();
+  const online = useApp((s) => s.online);
+  const [mode, setMode] = useState<'in' | 'up'>('in');
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [code, setCode] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setErr(null);
+    setBusy(true);
+    try {
+      if (mode === 'in') await signIn(email, pw);
+      else await signUp(email, pw, st.signupNeedsCode ? code : undefined);
+      setPw('');
+    } catch (e) {
+      setErr(syncErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      className="account-form"
+      data-testid="auth-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <label className="field-label" htmlFor="acc-email">{tt('email')}</label>
+      <input id="acc-email" className="input" type="email" autoComplete="email" autoFocus={autoFocus} required value={email} onChange={(e) => setEmail(e.target.value)} />
+      <label className="field-label" htmlFor="acc-pw">{tt('password')}</label>
+      <input id="acc-pw" className="input" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required minLength={mode === 'up' ? 8 : undefined} value={pw} onChange={(e) => setPw(e.target.value)} />
+      {mode === 'up' && st.signupNeedsCode && (
+        <>
+          <label className="field-label" htmlFor="acc-code">{tt('signupCode')}</label>
+          <input id="acc-code" className="input" autoComplete="off" required value={code} onChange={(e) => setCode(e.target.value)} />
+        </>
+      )}
+      {err && <p className="lock-err" role="alert">{err}</p>}
+      <button type="submit" className="btn btn-primary auth-submit" disabled={busy || !online}>{mode === 'in' ? tt('signIn') : tt('signUp')}</button>
+      <button type="button" className="link-btn auth-switch" onClick={() => (setMode(mode === 'in' ? 'up' : 'in'), setErr(null))}>
+        {mode === 'in' ? tt('noAccount') : tt('haveAccount')}
+      </button>
+    </form>
   );
 }

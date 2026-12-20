@@ -1719,3 +1719,64 @@ button {
   font-size: 16px;
   text-align: center;
 }
+
+/* ───────── login screen ───────── */
+.login {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 32px 16px;
+}
+.login-card {
+  width: min(400px, 100%);
+  padding: 32px 28px 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+}
+.login-mark {
+  display: block;
+  margin: 0 auto 14px;
+  border-radius: 20px;
+  box-shadow: 0 12px 28px -10px rgba(11, 63, 192, 0.55);
+}
+.login-card h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  letter-spacing: -0.01em;
+}
+.login-tagline {
+  margin: 0 0 20px;
+}
+.login .account-form {
+  max-width: none;
+  text-align: left;
+}
+.auth-submit {
+  margin-top: 14px;
+  width: 100%;
+  min-height: 46px;
+  justify-content: center;
+}
+.auth-switch {
+  justify-self: center;
+  margin-top: 6px;
+}
+.login-note {
+  margin: 18px 0 0;
+  font-size: 13px;
+}
+.login-offline p {
+  margin: 0 0 14px;
+}
+.login-lang {
+  background: var(--surface);
+}

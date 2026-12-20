@@ -223,14 +223,23 @@ export async function initApp() {
   let route = hashToRoute(location.hash);
   if (route.name === 'editor' && settings.tabs.length === 0) route = { name: 'library', folderId: null };
   set({ settings, folders: lib.folders, notebooks: lib.notebooks, route });
+  // accounts first: on a deployment with sign-in, the login screen comes before the library
+  let accounts: boolean | null = null;
+  try {
+    const sync = await import('./sync');
+    await Promise.race([sync.startSync(), new Promise((r) => setTimeout(r, 4000))]);
+    accounts = sync.useSync.getState().configured ?? sync.knownConfigured();
+  } catch (e) {
+    console.warn('sync unavailable', e);
+  }
   if (!stored) {
     await DB.putSettings(settings);
-    // first run only: a user who later deletes everything does not get samples back
-    if (lib.notebooks.length === 0) await seedLibrary().catch((e) => console.error('seed failed', e));
+    // first run only: a user who later deletes everything does not get samples back.
+    // With accounts, a new account gets them at sign-up instead (a second device must not add copies).
+    if (lib.notebooks.length === 0 && accounts !== true) await seedLibrary().catch((e) => console.error('seed failed', e));
   }
   set({ ready: true });
   installAutoRelock();
-  void import('./sync').then((m) => m.startSync()).catch((e) => console.warn('sync unavailable', e));
   void import('./kim').then((m) => {
     void m.checkKim();
     window.addEventListener('online', () => void m.checkKim());
@@ -521,7 +530,7 @@ export async function quickNote(initial?: (page: Page) => Page['objects']) {
 }
 
 /* ───────── first run sample content ───────── */
-async function seedLibrary() {
+export async function seedLibrary() {
   const lang = get().settings.lang;
   const folderNames: Record<Lang, string[]> = { vi: ['Công việc', 'Học tập'], en: ['Work', 'Study'], ko: ['업무', '공부'] };
   for (const nm of folderNames[lang]) await createFolder(null, nm);

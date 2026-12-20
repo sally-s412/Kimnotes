@@ -175,15 +175,22 @@ Quyền riêng tư: mọi thứ xử lý tại máy. Chỉ khi người dùng b�
 1. Vercel › Project `kimnotes` › tab **Storage** › **Create Database** › chọn **Neon** (Postgres, có gói miễn phí) › Connect vào project. Vercel tự thêm biến `DATABASE_URL` (và `POSTGRES_URL`).
 2. Tùy chọn: thêm biến `KIM_SIGNUP_CODE` = một mã mời. Khi có biến này, chỉ người biết mã mới tạo được tài khoản. **Nên đặt** nếu không muốn người lạ đăng ký và dùng database của bạn.
 3. **Redeploy**. Bảng dữ liệu được tạo tự động ở lần gọi đầu tiên.
-4. Kiểm tra: mở https://kimnotes.vercel.app › Cài đặt. Mục "Tài khoản & đồng bộ" hiện form đăng nhập, và Dịch vụ › Đồng bộ ghi "Sẵn sàng".
+4. Kiểm tra: mở https://kimnotes.vercel.app. Màn **đăng nhập** hiện ra trước khi vào thư viện; tạo tài khoản rồi vào Cài đặt › Dịch vụ › Đồng bộ ghi "Sẵn sàng".
 
-Khi chưa có database, mọi thứ về tài khoản, chia sẻ và lịch sử **bị ẩn**; Cài đặt ghi rõ "Máy chủ đồng bộ chưa được cấu hình (cần DATABASE_URL)". Ứng dụng vẫn chạy đầy đủ trên thiết bị như 1.1.
+Khi chưa có database, mọi thứ về tài khoản, chia sẻ và lịch sử **bị ẩn**, và **không có màn đăng nhập** (ứng dụng mở thẳng thư viện như 1.1); Cài đặt ghi rõ "Máy chủ đồng bộ chưa được cấu hình (cần DATABASE_URL)".
+
+**Màn đăng nhập (1.3).** Khi máy chủ có database, người dùng phải đăng nhập hoặc tạo tài khoản trước khi thấy thư viện. Thiết bị nhớ tài khoản đã đăng nhập, nên khi mất mạng vẫn mở được sổ trên máy; nếu chưa từng đăng nhập mà mất mạng thì màn đăng nhập báo không kết nối được và có nút Thử lại. Tài khoản mới với thư viện trống nhận các sổ mẫu.
+- **Đăng xuất xóa dữ liệu trên thiết bị** (sổ, trang, tệp, tab đang mở), để người dùng tiếp theo trên cùng máy không thấy gì. Trước khi xóa, ứng dụng đồng bộ lần cuối; nếu còn thay đổi chưa lên máy chủ (mất mạng, lỗi) thì hỏi lại lần nữa, vì đăng xuất lúc đó sẽ mất các thay đổi đó.
+- Đăng nhập một tài khoản khác trên cùng thiết bị cũng xóa dữ liệu của tài khoản trước khỏi máy, rồi tải dữ liệu của tài khoản mới.
+- Xóa tài khoản xóa dữ liệu ở cả máy chủ lẫn thiết bị.
+
+**Favicon / biểu tượng ứng dụng (1.3).** Mặt Kim nháy mắt trên nền xanh sapphire (`public/favicon.svg`, `public/icons/*`). Bản maskable chừa lề an toàn cho Android; `apple-touch-icon.png` dùng bản tràn viền. Trình duyệt và điện thoại có thể giữ biểu tượng cũ trong bộ nhớ đệm một thời gian; với ứng dụng đã cài lên màn hình chính, gỡ ra rồi cài lại để thấy biểu tượng mới.
 
 ### 9b. Cách hoạt động
 
 | Phần | Chi tiết |
 |---|---|
-| Tài khoản | Email + mật khẩu (≥ 8 ký tự, băm scrypt N=2¹⁵, có salt). Phiên đăng nhập là cookie `HttpOnly`, `Secure`, `SameSite=Lax`, hạn 90 ngày; máy chủ chỉ lưu mã băm SHA-256 của phiên. Sai mật khẩu 5 lần thì khóa 15 phút. Mọi yêu cầu ghi phải có header `x-kim-sync` (chặn CSRF). Có đổi mật khẩu (đăng xuất các thiết bị khác), đăng xuất, xóa tài khoản (xóa toàn bộ dữ liệu trên máy chủ, giữ dữ liệu trên thiết bị). |
+| Tài khoản | Email + mật khẩu (≥ 8 ký tự, băm scrypt N=2¹⁵, có salt). Phiên đăng nhập là cookie `HttpOnly`, `Secure`, `SameSite=Lax`, hạn 90 ngày; máy chủ chỉ lưu mã băm SHA-256 của phiên. Sai mật khẩu 5 lần thì khóa 15 phút. Mọi yêu cầu ghi phải có header `x-kim-sync` (chặn CSRF). Có đổi mật khẩu (đăng xuất các thiết bị khác), đăng xuất (xóa dữ liệu trên thiết bị), xóa tài khoản (xóa toàn bộ dữ liệu trên máy chủ và trên thiết bị). |
 | Đồng bộ | Vẫn lưu vào máy trước. Khi đăng nhập: các sổ đang có trên thiết bị được tải lên. Sau đó tự đồng bộ 3 giây sau mỗi lần sửa, mỗi 20 giây khi ứng dụng đang mở, khi quay lại ứng dụng và khi có mạng lại. Đồng bộ thư mục, sổ, trang, ghi âm, ảnh/PDF (chia khối 1 MB), và mã PIN sổ riêng tư (không đồng bộ Face ID/Touch ID, vì gắn với từng máy). Nhiều tab trên cùng trình duyệt dùng chung một lượt đồng bộ (Web Locks). |
 | Xung đột | Không mất dữ liệu. Một trang bị sửa trên hai thiết bị trước khi đồng bộ: bản của thiết bị kia giữ vị trí trang, bản của thiết bị này thành trang "(bản xung đột)" ngay sau đó. Thứ tự trang của sổ được gộp (trang thêm ở hai nơi đều giữ, trang xóa ở một nơi thì bỏ). Thư mục và thông tin sổ: lần ghi sau cùng thắng. Bị xóa ở máy này nhưng vừa sửa ở máy kia thì giữ bản đã sửa. |
 | Chia sẻ | Menu của sổ (hoặc "…" trong trình soạn thảo) › **Chia sẻ**. Mời theo email với quyền **Có thể sửa** hoặc **Chỉ xem**; đổi quyền hoặc gỡ quyền bất cứ lúc nào. Người được mời đăng nhập đúng email đó sẽ thấy sổ (biểu tượng hai người trong thư viện). Người sửa được thêm/sửa/xóa trang, đổi tên và thứ tự trang; nơi đặt sổ, ghim, yêu thích, nhãn, thùng rác là của riêng từng người. Người chỉ xem mở sổ ở chế độ đọc. Chỉ chủ sổ mới xóa được sổ. Sổ riêng tư không chia sẻ được. |
@@ -203,5 +210,5 @@ Khi chưa có database, mọi thứ về tài khoản, chia sẻ và lịch sử
 
 - Máy chủ: 10 unit test trên Postgres nhúng (PGlite), cùng câu lệnh SQL như Neon. Bao gồm: đăng ký/đăng nhập/khóa tài khoản, CSRF, mã mời, xung đột rev, phân quyền chủ/sửa/xem/người lạ, xóa sổ lan sang trang, link xem và thu hồi, lịch sử 10 phút, tệp chia khối, xóa tài khoản.
 - Client: 7 unit test cho chữ ký thay đổi, gộp thứ tự trang, trường riêng của sổ được chia sẻ, PIN không mang Face ID.
-- E2E với máy chủ thật chạy tại máy (`server/local.ts`), mỗi "thiết bị" là một trình duyệt riêng: hai máy cùng tài khoản sửa qua lại, cùng sửa một trang khi chưa đồng bộ (giữ cả hai bản ở cả hai máy); mời người sửa, người đó sửa và chủ sổ nhận được; link xem mở được rồi bị thu hồi; đổi sang chỉ xem thì trình soạn thảo thành chỉ đọc; lịch sử phiên bản khôi phục rồi hoàn tác.
+- E2E với máy chủ thật chạy tại máy (`server/local.ts`), mỗi "thiết bị" là một trình duyệt riêng: màn đăng nhập hiện trước thư viện, đăng xuất xóa sạch thiết bị và đăng nhập lại lấy về đủ sổ; hai máy cùng tài khoản sửa qua lại, cùng sửa một trang khi chưa đồng bộ (giữ cả hai bản ở cả hai máy); mời người sửa, người đó sửa và chủ sổ nhận được; link xem mở được rồi bị thu hồi; đổi sang chỉ xem thì trình soạn thảo thành chỉ đọc; lịch sử phiên bản khôi phục rồi hoàn tác.
 - **Chưa thử với database Neon thật**, vì phiên làm việc này không có database. Bản `vercel build` đã nạp đúng driver Neon. Sau khi kết nối Neon (mục 9a), nên thử: đăng nhập trên máy tính và điện thoại, sửa một trang ở mỗi bên.

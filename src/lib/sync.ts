@@ -10,7 +10,7 @@
 import { create } from 'zustand';
 import * as DB from './db';
 import type { SyncRecord } from './db';
-import { closeTabsFor, t, toast, updateSettings, useApp } from './store';
+import { closeTabsFor, navigate, seedLibrary, t, toast, updateSettings, useApp } from './store';
 import { pageSearchText, uid } from './text';
 import type { Asset, Folder, Notebook, Page, Recording } from './types';
 import { assetIdsOf, b64ToBytes, bytesToB64, lockForSync, mergeOrder, notebookFromServer, sameJson, sigOf, toWire, type ShareInfo, type SyncKind } from './syncCore';
@@ -36,8 +36,10 @@ interface SyncState {
   error?: string;
   /** items the server refused (too large, no permission) */
   skipped: number;
+  /** the last attempt to reach the server failed (offline) */
+  unreachable: boolean;
 }
-export const useSync = create<SyncState>(() => ({ configured: null, signupNeedsCode: false, user: null, status: 'off', lastSync: 0, skipped: 0 }));
+export const useSync = create<SyncState>(() => ({ configured: null, signupNeedsCode: false, user: null, status: 'off', lastSync: 0, skipped: 0, unreachable: false }));
 const setS = useSync.setState;
 
 export class SyncError extends Error {
@@ -95,66 +97,138 @@ type Shares = Record<string, ShareInfo>;
 const getShares = async () => (await getMeta<Shares>('syncShares')) ?? {};
 
 /* ───────── account ───────── */
+// Remembered on this device so the app opens offline for someone already signed in,
+// and so the login screen still shows offline on a deployment that has accounts.
+const LS_ACCOUNT = 'kimnotes.account';
+const LS_CONFIGURED = 'kimnotes.syncConfigured';
+const remember = (k: string, v: string | null) => {
+  try {
+    if (v === null) localStorage.removeItem(k);
+    else localStorage.setItem(k, v);
+  } catch {
+    /* private mode */
+  }
+};
+const recall = (k: string) => {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+/** Whether this deployment has accounts, as last seen (null: never reached the server). */
+export const knownConfigured = () => (recall(LS_CONFIGURED) === null ? null : recall(LS_CONFIGURED) === '1');
+
+function setUser(user: { email: string } | null) {
+  remember(LS_ACCOUNT, user?.email ?? null);
+  const status = useSync.getState().status;
+  setS({ user, status: user ? (status === 'off' ? 'idle' : status) : 'off' });
+}
+
 export async function checkAccount() {
   try {
     const s = await api<{ ok: boolean; configured?: boolean; signupNeedsCode?: boolean; user: { email: string } | null }>('status');
     if (s.configured === false || !s.ok) {
-      setS({ configured: false, user: null, status: 'off' });
+      remember(LS_CONFIGURED, '0');
+      setS({ configured: false, user: null, status: 'off', unreachable: false });
       return;
     }
-    const status = useSync.getState().status;
-    setS({ configured: true, signupNeedsCode: !!s.signupNeedsCode, user: s.user, status: s.user ? (status === 'off' ? 'idle' : status) : 'off' });
+    remember(LS_CONFIGURED, '1');
+    setS({ configured: true, signupNeedsCode: !!s.signupNeedsCode, unreachable: false });
     if (s.user) await adoptAccount(s.user.email);
+    setUser(s.user);
   } catch (e) {
-    // offline: keep what we knew; no server: hide sync
-    if (e instanceof SyncError) setS({ configured: false, user: null, status: 'off' });
+    if (e instanceof SyncError) {
+      // no sync server on this deployment: the app works on the device alone
+      remember(LS_CONFIGURED, '0');
+      setS({ configured: false, user: null, status: 'off', unreachable: false });
+    } else {
+      // offline: keep what this device knew
+      setS({ unreachable: true });
+    }
   }
 }
 
-/** Sync state belongs to one account: switching accounts starts it over. */
+/**
+ * The library on a device belongs to one account. Signing in as someone else first
+ * clears what the previous account left here (it is safe on the server).
+ */
 async function adoptAccount(email: string) {
   const prev = await getMeta<string>('syncAccount');
-  if (prev && prev !== email) await resetSyncState(true);
+  if (prev && prev !== email) await wipeLocalLibrary();
   if (prev !== email) await setMeta('syncAccount', email);
 }
 
 export async function signUp(email: string, password: string, code?: string) {
   const r = await api<{ user: { email: string } }>('signup', { body: { email, password, code } });
   await adoptAccount(r.user.email);
-  setS({ user: r.user, status: 'idle', error: undefined });
+  // a brand-new account starts with the sample notebooks, unless this device already has notes
+  const d = await DB.db();
+  if ((await d.count('notebooks')) === 0) await seedLibrary().catch((e) => console.error('seed failed', e));
+  setUser(r.user);
+  setS({ error: undefined });
   void syncNow();
 }
 export async function signIn(email: string, password: string) {
   const r = await api<{ user: { email: string } }>('login', { body: { email, password } });
   await adoptAccount(r.user.email);
-  setS({ user: r.user, status: 'idle', error: undefined });
+  setUser(r.user);
+  setS({ error: undefined });
   void syncNow();
 }
-/** Sign out: this device keeps its own notebooks; notebooks others shared are removed. */
+
+/** Send what is left before signing out. False when something could not reach the server. */
+export async function syncBeforeSignOut(): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  await syncNow();
+  const st = useSync.getState();
+  if (st.status === 'error') return false;
+  const pending = (await snapshotPending()) > 0;
+  return !pending;
+}
+
+/** Sign out: the notes stay in the account and are removed from this device. */
 export async function signOut() {
   await running?.catch(() => {});
   await api('logout', { body: {} }).catch(() => {});
-  await resetSyncState(true);
-  setS({ user: null, status: 'off', lastSync: 0, error: undefined, skipped: 0 });
+  await wipeLocalLibrary();
+  setUser(null);
+  setS({ lastSync: 0, error: undefined, skipped: 0 });
 }
 export async function changePassword(password: string, newPassword: string) {
   await api('password', { body: { password, newPassword } });
 }
 export async function deleteAccount(password: string) {
   await api('delete-account', { body: { password } });
-  await resetSyncState(true);
-  setS({ user: null, status: 'off', lastSync: 0 });
+  await wipeLocalLibrary();
+  setUser(null);
+  setS({ lastSync: 0 });
 }
 
-async function resetSyncState(removeShared: boolean) {
+/** Remove every notebook, folder, file and sync record from this device. */
+async function wipeLocalLibrary() {
+  const { sessions } = await import('../editor/session');
+  sessions.clear();
   const d = await DB.db();
-  await d.clear('sync');
-  await setMeta('syncCursor', undefined);
-  await setMeta('syncShares', undefined);
-  await setMeta('syncAccount', undefined);
-  if (removeShared) {
-    for (const n of await d.getAll('notebooks')) if (n.shared) await removeNotebookLocal(n.id);
-  }
+  const stores = ['folders', 'notebooks', 'pages', 'assets', 'recordings', 'pageText', 'sync'] as const;
+  const tx = d.transaction([...stores], 'readwrite');
+  await Promise.all([...stores.map((n) => tx.objectStore(n).clear()), tx.done]);
+  for (const k of ['syncCursor', 'syncShares', 'syncAccount']) await setMeta(k, undefined);
+  useApp.setState({ folders: [], notebooks: [] });
+  updateSettings({ tabs: [], activeTab: 0, lock: undefined });
+  navigate({ name: 'library', folderId: null });
+}
+
+/** How many local changes the server has not confirmed yet. */
+async function snapshotPending(): Promise<number> {
+  const d = await DB.db();
+  const [recs, nbs, pages] = await Promise.all([d.getAll('sync'), d.getAll('notebooks'), d.getAll('pages')]);
+  const rec = new Map(recs.map((r) => [r.key, r]));
+  let n = 0;
+  for (const x of nbs) if (x.shared?.role !== 'viewer' && rec.get(`notebook:${x.id}`)?.sig !== sigOf('notebook', x, !x.shared)) n++;
+  const viewerNb = new Set(nbs.filter((x) => x.shared?.role === 'viewer').map((x) => x.id));
+  for (const p of pages) if (!viewerNb.has(p.notebookId) && rec.get(`page:${p.id}`)?.sig !== sigOf('page', p)) n++;
+  return n;
 }
 
 async function removeNotebookLocal(id: string) {
@@ -208,7 +282,7 @@ async function cycle() {
     setS({ status: 'idle', lastSync: Date.now(), error: undefined });
   } catch (e) {
     if (e instanceof SyncError && e.status === 401) {
-      setS({ user: null, status: 'off' });
+      setUser(null);
       toast(t('syncSignedOut'), 'error');
       return;
     }
@@ -701,6 +775,9 @@ let started = false;
 export async function startSync() {
   if (started) return;
   started = true;
+  // signed in earlier on this device: open the library at once, even offline
+  const cached = recall(LS_ACCOUNT);
+  if (cached) setS({ user: { email: cached }, status: 'idle', configured: knownConfigured() ?? true });
   await checkAccount();
   let localTimer: ReturnType<typeof setTimeout> | null = null;
   window.addEventListener('kim:local-change', () => {
