@@ -147,7 +147,7 @@ Khuyến nghị trước khi phát hành: chạy lại danh sách luồng ở m�
 3. Nên thêm `KIM_ACCESS_CODE` (một mã bất kỳ), để người lạ biết địa chỉ trang không dùng hết hạn mức của bạn. Khi có mã, mục "Kim AI" trong Cài đặt hiện ô nhập mã (mã chỉ lưu trên thiết bị đó).
 4. **Redeploy**. Mục "Kim AI" xuất hiện trong menu "…" của trình soạn thảo, và nút "Aa" (nhận dạng chữ) khi chọn nét bằng lasso.
 
-Mặc định dùng `gemini-flash-latest` (mô hình Flash hiện hành của Google). Ở gói miễn phí Flash hay bị quá tải hoặc hết hạn mức; khi đó (hoặc khi quá 22 giây) Kim AI tự chuyển sang `gemini-flash-lite-latest`, nhanh và có hạn mức riêng. Đã thử với khóa thật: việc cần làm, hỏi đáp kèm số trang, nhận dạng chữ đều đúng. Muốn cố định mô hình khác thì đặt `GEMINI_MODEL`.
+Mặc định dùng `gemini-flash-lite-latest` (Flash-Lite hiện hành của Google): ở gói miễn phí nó trả lời trong 1–2 giây và có hạn mức riêng, còn Flash hay bị quá tải (đã đo: Flash treo quá 20 giây, Flash-Lite khoảng 1,5 giây). Khi Flash-Lite hết hạn mức, quá tải hoặc quá 25 giây, Kim AI tự chuyển sang `gemini-flash-latest`. Đã thử với khóa thật: việc cần làm, hỏi đáp kèm số trang, nhận dạng chữ đều đúng. Muốn ưu tiên chất lượng hơn tốc độ thì đặt `GEMINI_MODEL=gemini-flash-latest`.
 
 Giới hạn của gói miễn phí: số yêu cầu mỗi phút và mỗi ngày có hạn (Google thay đổi theo thời gian, xem trong AI Studio). Khi vượt, Kim AI báo "đang bận, thử lại sau". **Ở gói miễn phí, Google có thể lưu và dùng nội dung được gửi để cải thiện dịch vụ**; hộp thoại "Gửi tới Kim AI?" ghi rõ điều này và nhắc không gửi thông tin nhạy cảm. Muốn tránh, bật thanh toán cho dự án Google (gói trả phí không dùng dữ liệu như vậy) hoặc dùng Anthropic.
 

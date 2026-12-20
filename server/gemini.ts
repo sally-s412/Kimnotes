@@ -7,13 +7,14 @@ import { KIM_SYSTEM, KimError, kimPrompt, readKimText, type KimRequest, type Kim
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 /**
- * `*-latest` aliases follow Google's current models. Flash first; on the free tier it is often
- * overloaded or out of quota, so Flash-Lite (fast, separate quota) takes over.
+ * `*-latest` aliases follow Google's current models. Flash-Lite first: on the free tier it answers
+ * in a second or two and has its own quota, while Flash is often overloaded. Flash takes over
+ * when Lite is retired, out of quota, overloaded or slow.
  * Each try gets its own time budget so both fit in the 60 s function limit.
  */
 export const GEMINI_MODELS: { model: string; timeoutMs: number }[] = [
-  { model: 'gemini-flash-latest', timeoutMs: 22_000 },
-  { model: 'gemini-flash-lite-latest', timeoutMs: 33_000 },
+  { model: 'gemini-flash-lite-latest', timeoutMs: 25_000 },
+  { model: 'gemini-flash-latest', timeoutMs: 30_000 },
 ];
 
 export class GeminiHttpError extends Error {
