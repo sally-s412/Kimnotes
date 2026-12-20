@@ -1,0 +1,49 @@
+import { createFolder, quickNote, useApp, useT } from '../lib/store';
+import { closeMenu, showMenu } from '../lib/ui';
+import { createWhiteboard, importPdfFlow, photoNote } from '../lib/importers';
+import { IcBoard, IcBolt, IcBook, IcCamera, IcFolder, IcPdf, IcPlus } from './Icons';
+
+export function isTouchDevice() {
+  return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+}
+
+function CreateGrid({ folderId }: { folderId: string | null }) {
+  const t = useT();
+  const mod = navigator.platform.toLowerCase().includes('mac') ? '⌥' : 'Alt+';
+  const items = [
+    { ic: <IcBolt />, label: t('quickNote'), sub: `${mod}N`, run: () => void quickNote() },
+    { ic: <IcBook />, label: t('notebook'), sub: t('newNotebook'), run: () => useApp.setState({ studio: { mode: 'create', folderId } }) },
+    { ic: <IcFolder />, label: t('folder'), sub: t('newFolder'), run: () => void createFolder(folderId) },
+    { ic: <IcPdf />, label: t('importPdf'), sub: 'PDF', run: () => void importPdfFlow(folderId) },
+    { ic: <IcBoard />, label: t('whiteboard'), sub: '∞', run: () => void createWhiteboard(folderId) },
+    ...(isTouchDevice() ? [{ ic: <IcCamera />, label: t('takePhoto'), sub: '', run: () => void photoNote() }] : []),
+  ];
+  return (
+    <div className="create-grid" role="menu" aria-label={t('createNew')}>
+      {items.map((it) => (
+        <button
+          key={it.label}
+          role="menuitem"
+          className="create-item"
+          onClick={() => {
+            closeMenu();
+            it.run();
+          }}
+        >
+          <span className="ic">{it.ic}</span>
+          {it.label}
+          {it.sub && <small>{it.sub}</small>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function CreateButton({ folderId }: { folderId: string | null }) {
+  const t = useT();
+  return (
+    <button className="btn btn-primary create-btn" aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, null, <CreateGrid folderId={folderId} />, t('createNew'))}>
+      <IcPlus size={20} /> {t('createNew')}
+    </button>
+  );
+}
