@@ -92,25 +92,34 @@ test.describe('calendar', () => {
     await expect(page.getByText('Đã kết nối Google Calendar')).toBeVisible();
     await expect(page).toHaveURL(/#\/calendar$/);
 
+    // week view: a time grid with today's column, events as blocks
+    await expect(page.getByTestId('cal-grid')).toBeVisible();
     const events = page.getByTestId('cal-event');
     await expect(events).toHaveCount(2);
-    await expect(page.getByRole('heading', { name: 'Hôm nay' })).toBeVisible();
     const sprint = events.filter({ hasText: 'Họp sprint' });
-    await expect(sprint.getByRole('link', { name: 'Mở Meet' })).toHaveAttribute('href', 'https://meet.google.com/abc-defg-hij');
-    await expect(events.filter({ hasText: 'Ăn trưa' }).getByRole('button', { name: 'Gửi bot ghi âm' })).toHaveCount(0);
+    await sprint.click();
+    const pop = page.getByTestId('cal-pop');
+    await expect(pop).toContainText('Họp sprint');
+    await expect(pop.getByRole('link', { name: 'Tham gia bằng Google Meet' })).toHaveAttribute('href', 'https://meet.google.com/abc-defg-hij');
+    await page.keyboard.press('Escape');
+    await expect(pop).toHaveCount(0);
+    await events.filter({ hasText: 'Ăn trưa' }).click();
+    await expect(pop.getByRole('button', { name: 'Gửi bot ghi âm' })).toHaveCount(0);
+    await pop.getByRole('button', { name: 'Đóng' }).click();
 
     // nothing is sent without saying yes
-    await sprint.getByRole('button', { name: 'Gửi bot ghi âm' }).click();
+    await sprint.click();
+    await pop.getByRole('button', { name: 'Gửi bot ghi âm' }).click();
     const dlg = page.getByRole('dialog', { name: 'Gửi bot ghi âm vào cuộc họp?' });
     await expect(dlg).toContainText('Groq');
     await dlg.getByRole('button', { name: 'Hủy' }).click();
     expect(state.joined).toHaveLength(0);
 
-    await sprint.getByRole('button', { name: 'Gửi bot ghi âm' }).click();
+    await pop.getByRole('button', { name: 'Gửi bot ghi âm' }).click();
     await dlg.getByRole('button', { name: 'Gửi bot' }).click();
     await expect(page.getByText('Đã gửi bot. Hãy cho bot vào phòng họp.')).toBeVisible();
+    await expect(pop).toHaveCount(0);
     expect(state.joined[0]).toMatchObject({ meetUrl: 'https://meet.google.com/abc-defg-hij', title: 'Họp sprint', eventId: 'e1' });
-    await expect(sprint).toContainText('Bot đang ghi âm');
     await expect(page.getByTestId('bot-job')).toContainText('Họp sprint');
 
     // the poller picks up the finished meeting and files it in the library
@@ -125,6 +134,28 @@ test.describe('calendar', () => {
     await expect(doc).toContainText('https://meet.google.com/abc-defg-hij');
   });
 
+  test('views: day, month, schedule, keyboard and navigation', async ({ page }) => {
+    mockCalendar(page, { calendar: true, bot: true, connected: true });
+    await signIn(page);
+    await page.goto('/#/calendar');
+    await expect(page.getByTestId('cal-grid')).toBeVisible();
+    await page.getByRole('button', { name: 'Tháng', exact: true }).click();
+    await expect(page.getByTestId('cal-month')).toBeVisible();
+    await expect(page.getByTestId('cal-event')).toHaveCount(2);
+    const label = await page.getByTestId('cal-range').textContent();
+    await page.getByRole('button', { name: 'Sau', exact: true }).click();
+    await expect(page.getByTestId('cal-range')).not.toHaveText(label!);
+    await page.getByRole('button', { name: 'Hôm nay', exact: true }).click();
+    await expect(page.getByTestId('cal-range')).toHaveText(label!);
+    await page.keyboard.press('a');
+    await expect(page.getByTestId('cal-schedule')).toContainText('Ăn trưa');
+    await page.keyboard.press('d');
+    await expect(page.locator('.cal-grid.one')).toBeVisible();
+    // the choice is remembered
+    await page.reload();
+    await expect(page.locator('.cal-grid.one')).toBeVisible();
+  });
+
   test('paste a Meet link without a calendar; meeting notes for an event', async ({ page }) => {
     const state = mockCalendar(page, { calendar: true, bot: true, connected: true });
     await signIn(page);
@@ -135,7 +166,8 @@ test.describe('calendar', () => {
     await expect.poll(() => state.joined.length).toBe(1);
     expect(state.joined[0]).toMatchObject({ meetUrl: 'https://meet.google.com/xyz-abcd-efg' });
 
-    await page.getByTestId('cal-event').filter({ hasText: 'Ăn trưa' }).getByRole('button', { name: 'Tạo ghi chú họp' }).click();
+    await page.getByTestId('cal-event').filter({ hasText: 'Ăn trưa' }).click();
+    await page.getByTestId('cal-pop').getByRole('button', { name: 'Tạo ghi chú họp' }).click();
     await expect(page.locator('.doc-body').first()).toContainText('Việc cần làm');
   });
 });

@@ -95,6 +95,7 @@ interface GEvent {
   location?: string;
   htmlLink?: string;
   hangoutLink?: string;
+  colorId?: string;
   start?: { dateTime?: string; date?: string };
   end?: { dateTime?: string; date?: string };
   attendees?: { email?: string; self?: boolean; responseStatus?: string }[];
@@ -111,6 +112,8 @@ export interface CalEvent {
   location: string | null;
   attendees: number;
   declined: boolean;
+  /** Google's event colour ("1"…"11"), null for the calendar's default */
+  color: string | null;
 }
 const MEET_RE = /https:\/\/meet\.google\.com\/[a-z]{3,4}-[a-z]{4}-[a-z]{3,4}/i;
 export function meetUrlOf(e: GEvent): string | null {
@@ -136,6 +139,7 @@ export function toCalEvent(e: GEvent): CalEvent | null {
     location: e.location?.slice(0, 300) ?? null,
     attendees: e.attendees?.length ?? 0,
     declined: !!e.attendees?.find((a) => a.self)?.responseStatus?.startsWith('declined'),
+    color: typeof e.colorId === 'string' && /^\d{1,2}$/.test(e.colorId) ? e.colorId : null,
   };
 }
 

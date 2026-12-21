@@ -20,6 +20,7 @@ export interface CalEvent {
   location: string | null;
   attendees: number;
   declined: boolean;
+  color?: string | null;
 }
 export interface Meeting {
   jobId: string;

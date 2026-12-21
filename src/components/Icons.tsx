@@ -124,3 +124,5 @@ export const IcHistory = (p: P) => <I {...p}><path d="M4.5 12a7.5 7.5 0 1 0 2.2-
 export const IcCalendar = (p: P) => <I {...p}><rect x="4" y="5.5" width="16" height="14" rx="2.2" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></I>;
 export const IcVideo = (p: P) => <I {...p}><rect x="3.5" y="7" width="12" height="10" rx="2" /><path d="m15.5 11 5-3v8l-5-3" /></I>;
 export const IcRefresh = (p: P) => <I {...p}><path d="M19 12a7 7 0 1 1-2.1-5M19 4.5V8h-3.5" /></I>;
+export const IcPlace = (p: P) => <I {...p}><path d="M12 20.5s-6-5.6-6-10.5a6 6 0 0 1 12 0c0 4.9-6 10.5-6 10.5z" /><circle cx="12" cy="10" r="2.2" /></I>;
+export const IcExternal = (p: P) => <I {...p}><path d="M13.5 5.5h5v5M18.5 5.5 11 13M16 14v4a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 5 18v-8a1.5 1.5 0 0 1 1.5-1.5h4" /></I>;
