@@ -1,5 +1,5 @@
 /**
- * Full-stack local server: the built app (dist/) plus /api/sync and /api/kim, with an
+ * Full-stack local server: the built app (dist/) plus /api/sync, /api/kim and /api/calendar, with an
  * embedded Postgres (PGlite) instead of Neon. For trying sync between browsers on one
  * machine and for the end-to-end tests. Not for production: deploy to Vercel instead.
  *
@@ -13,6 +13,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { handleSync } from './sync/handler.js';
 import type { Db } from './sync/db.js';
 import * as kim from '../api/kim.js';
+import { handleMeet } from './meet/handler.js';
+import { meetEnvFromProcess } from '../api/calendar.js';
 
 const args = process.argv.slice(2);
 const port = Number(args[args.indexOf('--port') + 1]) || 4174;
@@ -65,6 +67,7 @@ createServer(async (req, res) => {
       const r = await toRequest(req);
       return send(res, req.method === 'POST' ? await kim.POST(r) : kim.GET());
     }
+    if (path === '/api/calendar') return send(res, await handleMeet(await toRequest(req), db, meetEnvFromProcess()));
     if (path.startsWith('/api/')) return send(res, Response.json({ code: 'unknown' }, { status: 404 }));
     let file = normalize(join(root, decodeURIComponent(path)));
     if (!file.startsWith(root)) return send(res, new Response('forbidden', { status: 403 }));

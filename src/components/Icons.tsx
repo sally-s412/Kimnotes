@@ -121,3 +121,6 @@ export const IcSpark = (p: P) => <I {...p}><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 
 export const IcCloud = (p: P) => <I {...p}><path d="M7.5 18.5h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 9.6a4.5 4.5 0 0 0 .5 8.9z" /></I>;
 export const IcUsers = (p: P) => <I {...p}><circle cx="9" cy="8.5" r="3.2" /><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" /><path d="M15.5 5.6a3 3 0 0 1 0 5.8M17.5 14.3c1.6.6 2.7 2.2 3 4.7" /></I>;
 export const IcHistory = (p: P) => <I {...p}><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9" /><path d="M4.5 4.5V9H9" /><path d="M12 8v4.2l2.8 1.8" /></I>;
+export const IcCalendar = (p: P) => <I {...p}><rect x="4" y="5.5" width="16" height="14" rx="2.2" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></I>;
+export const IcVideo = (p: P) => <I {...p}><rect x="3.5" y="7" width="12" height="10" rx="2" /><path d="m15.5 11 5-3v8l-5-3" /></I>;
+export const IcRefresh = (p: P) => <I {...p}><path d="M19 12a7 7 0 1 1-2.1-5M19 4.5V8h-3.5" /></I>;

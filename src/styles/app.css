@@ -1920,3 +1920,33 @@ button {
     display: none;
   }
 }
+
+/* ───────────────── Calendar + meeting bot ───────────────── */
+.cal .set-card { max-width: 760px; margin-top: 22px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--chip-bg); }
+.cal .set-card h2 { font-size: 17px; margin: 0 0 10px; display: flex; gap: 8px; align-items: center; }
+.cal .set-card p { margin: 0 0 14px; line-height: 1.5; }
+.cal-agenda { max-width: 760px; margin-top: 18px; }
+.cal-day { margin-top: 18px; }
+.cal-day-h { font-size: 14px; font-weight: 700; color: var(--ink-2); margin: 0 0 8px; }
+.cal-ev { display: flex; gap: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--chip-bg); margin-bottom: 8px; }
+.cal-time { width: 104px; flex: none; font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 14px; padding-top: 2px; }
+.cal-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.cal-title { font-size: 15.5px; overflow-wrap: anywhere; }
+.cal-bot-state { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; color: #c4321f; }
+[data-theme='dark'] .cal-bot-state, [data-theme='dark'] .cal-error, [data-theme='dark'] .cal-job.error .muted { color: #ffb4a8; }
+.cal-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cal-actions a.btn { text-decoration: none; }
+.cal-error { color: var(--danger, #c0392b); }
+.cal-paste { display: flex; gap: 8px; margin-bottom: 14px; }
+.cal-paste .input { flex: 1; min-width: 0; }
+.cal-jobs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cal-job { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); }
+.cal-job > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cal-job strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-job .muted { font-size: 13px; }
+.cal-job.error .muted { color: var(--danger, #c0392b); }
+.cal-foot { max-width: 760px; margin-top: 22px; font-size: 13px; }
+@media (max-width: 640px) {
+  .cal-ev { flex-direction: column; gap: 6px; }
+  .cal-time { width: auto; }
+}

@@ -31,6 +31,7 @@ export type Route =
   | { name: 'favorites' }
   | { name: 'trash' }
   | { name: 'settings' }
+  | { name: 'calendar' }
   | { name: 'editor' };
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -189,7 +190,7 @@ export function routeToHash(r: Route): string {
   }
 }
 export function hashToRoute(h: string): Route {
-  const parts = h.replace(/^#\/?/, '').split('/');
+  const parts = h.replace(/^#\/?/, '').split('?')[0].split('/');
   switch (parts[0]) {
     case 'folder':
       return { name: 'library', folderId: parts[1] ?? null };
@@ -197,6 +198,7 @@ export function hashToRoute(h: string): Route {
     case 'favorites':
     case 'trash':
     case 'settings':
+    case 'calendar':
       return { name: parts[0] };
     case 'notebook':
       return { name: 'editor' };
@@ -246,6 +248,12 @@ export async function initApp() {
   void import('./kim').then((m) => {
     void m.checkKim();
     window.addEventListener('online', () => void m.checkKim());
+  });
+  // calendar + meeting bot: pick up minutes that finished while the app was closed
+  void import('./meetings').then(async (m) => {
+    await m.checkMeet();
+    const sync = await import('./sync');
+    if (m.useMeet.getState().bot && sync.useSync.getState().user) m.startMeetPolling();
   });
   window.addEventListener('popstate', () => {
     let r = hashToRoute(location.hash);

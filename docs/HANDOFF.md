@@ -245,3 +245,37 @@ Nguyên nhân chính: nền "aurora" của giao diện tối là hình SVG có l
 - Trên thiết bị cảm ứng không có chuột: tắt chuyển động nền và toàn bộ hiệu ứng kính mờ, thay bằng nền đặc gần giống màu cũ.
 
 Đã kiểm tra: đo trên Chromium giả lập iPhone 13 với CPU chậm 6 lần (không thấy tác vụ dài khi cuộn thư viện/sổ) và e2e cho khung ghi nhanh trên máy tính và điện thoại, Enter để gõ trong sổ. **Chưa đo trên iPhone thật**; trình giả lập không tái hiện được chi phí làm mờ của Safari, nên hãy thử cuộn thư viện và Cài đặt ở giao diện tối trên điện thoại sau khi cập nhật.
+
+## 11. Lịch Google và bot ghi âm cuộc họp (1.5)
+
+Mục **Lịch** ở thanh bên hiện các sự kiện 14 ngày tới từ Google Calendar. Sự kiện có link Google Meet có nút **Mở Meet**, **Gửi bot ghi âm** và **Tạo ghi chú họp**. Cũng có thể dán thẳng một link Meet để gửi bot, không cần lịch. Bot là phần AI của repo Adolf-KimKim-PWA (bot Google Meet, chuyển giọng nói thành chữ bằng Gipformer, tóm tắt bằng Groq), giữ nguyên mã của kỹ sư AI và chạy trên một máy chủ riêng. Khi cuộc họp xong, KimNotes tự lưu **"Biên bản: <tên cuộc họp>"** vào Thư viện dưới dạng "Văn bản" (tóm tắt, ý chính dạng việc cần làm, người tham gia, bản ghi theo người nói) và đồng bộ sang các thiết bị khác.
+
+Mục Lịch chỉ hiện khi máy chủ đã cấu hình ít nhất một trong hai phần dưới đây, và cần đăng nhập tài khoản KimNotes.
+
+### 11a. Bật Google Calendar (khoảng 10 phút)
+
+1. Vào https://console.cloud.google.com, tạo một project (hoặc dùng project có sẵn).
+2. APIs & Services › Library: bật **Google Calendar API**.
+3. APIs & Services › OAuth consent screen: chọn **External**. Điền tên app và email hỗ trợ. Ở Scopes thêm `.../auth/calendar.events.readonly`. Ở **Test users**, thêm email Google của bạn và của những người sẽ dùng.
+   - Để ở chế độ **Testing** là đủ cho nhóm nhỏ (tối đa 100 test user), không cần Google duyệt. Ở chế độ này Google có thể bắt kết nối lại sau 7 ngày; app sẽ hiện nút kết nối lại.
+4. APIs & Services › Credentials › Create credentials › **OAuth client ID** › loại **Web application**. Ở **Authorized redirect URIs** thêm đúng: `https://kimnotes.vercel.app/api/calendar?op=callback`
+5. Vercel › Project › Settings › Environment Variables: thêm `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` (tick Production), rồi **Redeploy**.
+
+### 11b. Bật bot ghi âm
+
+1. Dựng máy chủ bot theo hướng dẫn trong repo Adolf-KimKim-PWA: `deploy/README-VI.md` (Oracle Cloud Always Free, miễn phí).
+2. Vercel: thêm `ADOLF_WORKER_URL` (ví dụ `https://1-2-3-4.sslip.io`) và `ADOLF_WORKER_TOKEN` (đúng giá trị `WORKER_TOKEN` trên máy chủ bot), rồi Redeploy.
+
+### 11c. Cách hoạt động và quyền riêng tư
+
+- Quyền Google chỉ là **xem sự kiện** (chỉ đọc). Refresh token được mã hoá AES-GCM trong Neon (khoá suy ra từ `GOOGLE_CLIENT_SECRET`), không bao giờ xuống trình duyệt. "Ngắt kết nối" xoá token và thu hồi quyền ở Google.
+- Bot chỉ vào họp khi bạn bấm **Gửi bot ghi âm** và đồng ý ở hộp thoại xác nhận; không có chế độ tự vào. Bot vào với tên "Adolf KimKim Bot" như khách, chủ phòng phải bấm cho vào. **Hãy báo cho người dự họp biết cuộc họp được ghi âm.**
+- Âm thanh được chuyển thành chữ ngay trên máy chủ bot; bản ghi được gửi tới Groq để tóm tắt. Máy chủ bot xoá file âm thanh sau khi xử lý (trừ khi đặt `KEEP_AUDIO=1`) và giữ kết quả để KimNotes lấy về.
+- Mỗi tài khoản chạy tối đa 3 bot cùng lúc; máy chủ bot giới hạn thêm bằng `MAX_ACTIVE_BOTS` (mặc định 2).
+- KimNotes theo dõi bot khi app đang mở (15 giây một lần). Nếu app đóng lúc họp xong, biên bản được tạo ở lần mở app tiếp theo. Chỉ một thiết bị nhận biên bản, nên không có bản trùng.
+
+### 11d. Đã kiểm tra những gì
+
+- Kiểm thử máy chủ (`src/test/meet-server.test.ts`): luồng OAuth và chặn dùng lại `state` của tài khoản khác hoặc đã hết hạn, token được mã hoá, làm mới access token, lọc sự kiện huỷ, đọc link Meet, gửi bot kèm token, theo dõi trạng thái, chỉ một thiết bị nhận biên bản, giới hạn số bot, tài khoản khác không xem hay dừng được bot của bạn.
+- E2E (`e2e/calendar.spec.ts`): ẩn khi chưa cấu hình, kết nối, danh sách theo ngày, hỏi đồng ý trước khi gửi bot, biên bản thành tài liệu trong Thư viện, dán link Meet, tạo ghi chú họp.
+- **Chưa kiểm tra được ở đây:** đăng nhập Google thật, bot vào một cuộc họp Meet thật, chuyển giọng nói và tóm tắt thật (môi trường phát triển không tải được mô hình Gipformer và trình duyệt của bot). Hãy thử một cuộc họp ngắn sau khi dựng máy chủ.

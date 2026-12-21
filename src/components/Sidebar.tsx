@@ -12,9 +12,10 @@ import {
 } from '../lib/store';
 import { showMenu } from '../lib/ui';
 import type { Folder, Lang, ThemePref } from '../lib/types';
-import { IcBook, IcChevDown, IcChevRight, IcClock, IcFolder, IcGear, IcGlobe, IcHeart, IcMoon, IcPlus, IcSun, IcTrash } from './Icons';
+import { IcBook, IcCalendar, IcChevDown, IcChevRight, IcClock, IcFolder, IcGear, IcGlobe, IcHeart, IcMoon, IcPlus, IcSun, IcTrash } from './Icons';
 import { Wordmark } from './Logo';
 import { SyncStatusLine } from './Account';
+import { useMeet } from '../lib/meetings';
 
 export const DND = 'application/x-kimnotes';
 
@@ -89,6 +90,7 @@ export function Sidebar() {
   const curFolder = route.name === 'library' ? route.folderId : null;
   const trashCount = notebooks.filter((n) => n.trashedAt).length + folders.filter((f) => f.trashedAt).length;
   const [overRoot, setOverRoot] = useState(false);
+  const meetOn = useMeet((m) => m.calendar || m.bot);
 
   const nav = (name: 'recent' | 'favorites' | 'trash') => () => navigate({ name });
   const cur = (n: string) => (route.name === n ? 'page' : undefined);
@@ -149,6 +151,11 @@ export function Sidebar() {
           <button className="nav-item" aria-current={cur('favorites')} onClick={nav('favorites')}>
             <IcHeart /> {t('favorites')}
           </button>
+          {meetOn && (
+            <button className="nav-item" aria-current={cur('calendar')} onClick={() => navigate({ name: 'calendar' })} data-testid="nav-calendar">
+              <IcCalendar /> {t('calendar')}
+            </button>
+          )}
           <button className="nav-item" aria-current={cur('trash')} onClick={nav('trash')}>
             <IcTrash /> {t('trash')}
             {trashCount > 0 && <span className="nav-count">{trashCount}</span>}

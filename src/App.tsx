@@ -14,6 +14,7 @@ import { LogoMark } from './components/Logo';
 import { openCompose, QuickCompose } from './components/QuickCompose';
 
 const SettingsView = lazy(() => import('./components/Settings').then((m) => ({ default: m.SettingsView })));
+const CalendarView = lazy(() => import('./components/CalendarView').then((m) => ({ default: m.CalendarView })));
 const EditorView = lazy(() => import('./editor/EditorView').then((m) => ({ default: m.EditorView })));
 
 function useResolvedTheme() {
@@ -123,7 +124,7 @@ export default function App() {
           </div>
         )}
         <Suspense fallback={<div className="view-loading" aria-label={t('saving')} />}>
-          {editor ? <EditorView /> : route.name === 'settings' ? <SettingsView /> : <LibraryView />}
+          {editor ? <EditorView /> : route.name === 'settings' ? <SettingsView /> : route.name === 'calendar' ? <CalendarView /> : <LibraryView />}
         </Suspense>
       </main>
       {studio && <CoverStudio />}
