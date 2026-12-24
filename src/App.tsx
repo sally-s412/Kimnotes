@@ -11,10 +11,14 @@ import { LoginScreen } from './components/Login';
 import { knownConfigured, useSync } from './lib/sync';
 import { IcCloudOff } from './components/Icons';
 import { LogoMark } from './components/Logo';
-import { openCompose, QuickCompose } from './components/QuickCompose';
+import { openCompose, preloadCompose } from './lib/compose';
+import { useMdFile } from './lib/mdFile';
 
 const SettingsView = lazy(() => import('./components/Settings').then((m) => ({ default: m.SettingsView })));
 const CalendarView = lazy(() => import('./components/CalendarView').then((m) => ({ default: m.CalendarView })));
+const NotesView = lazy(() => import('./components/NotesView').then((m) => ({ default: m.NotesView })));
+const QuickCompose = lazy(() => import('./components/QuickCompose').then((m) => ({ default: m.QuickCompose })));
+const MdFileView = lazy(() => import('./components/MdFileView').then((m) => ({ default: m.MdFileView })));
 const EditorView = lazy(() => import('./editor/EditorView').then((m) => ({ default: m.EditorView })));
 
 function useResolvedTheme() {
@@ -76,6 +80,7 @@ export default function App() {
   const composeOpen = useApp((s) => s.composeOpen);
   const lang = useApp((s) => s.settings.lang);
   const sideHidden = useApp((s) => s.sidebarCollapsed);
+  const mdFile = useMdFile((s) => s.file);
   // with accounts on this deployment, nothing of the library shows before signing in
   const needLogin = useSync((s) => (s.configured ?? knownConfigured()) === true && !s.user);
   useResolvedTheme();
@@ -102,6 +107,14 @@ export default function App() {
     return () => window.removeEventListener('keydown', h);
   }, []);
 
+  // the quick-note sheet loads in the background so ⌥N / the pen button open it at once
+  // (on phones the keyboard only rises when focus happens inside the tap)
+  useEffect(() => {
+    if (!ready) return;
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 600));
+    ric(() => void preloadCompose());
+  }, [ready]);
+
   if (!ready) return <Splash />;
   if (needLogin)
     return (
@@ -114,7 +127,7 @@ export default function App() {
     );
 
   return (
-    <div className={`app ${editor ? 'in-editor' : ''} ${editor && sideHidden ? 'side-hidden' : ''}`}>
+    <div className={`app ${editor ? 'in-editor' : ''} ${route.name === 'notes' ? 'in-notes' : ''} ${(editor || route.name === 'notes') && sideHidden ? 'side-hidden' : ''}`}>
       <Aurora editor={editor} />
       <Sidebar />
       <main className="app-main" id="main">
@@ -124,12 +137,21 @@ export default function App() {
           </div>
         )}
         <Suspense fallback={<div className="view-loading" aria-label={t('saving')} />}>
-          {editor ? <EditorView /> : route.name === 'settings' ? <SettingsView /> : route.name === 'calendar' ? <CalendarView /> : <LibraryView />}
+          {editor ? <EditorView /> : route.name === 'settings' ? <SettingsView /> : route.name === 'calendar' ? <CalendarView /> : route.name === 'notes' ? <NotesView /> : <LibraryView />}
         </Suspense>
       </main>
       {studio && <CoverStudio />}
       {searchOpen && <SearchPanel />}
-      {composeOpen && <QuickCompose />}
+      {composeOpen && (
+        <Suspense fallback={null}>
+          <QuickCompose />
+        </Suspense>
+      )}
+      {mdFile && (
+        <Suspense fallback={null}>
+          <MdFileView />
+        </Suspense>
+      )}
       <PickerHost />
       <MenuHost />
       <DialogHost />

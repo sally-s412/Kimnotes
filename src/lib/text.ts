@@ -60,8 +60,8 @@ export function blocksToPlain(blocks: TextBlock[]): string {
 }
 
 /** Searchable text of a page: PDF text (if any) + text/sticky objects. */
-export function pageSearchText(page: { objects: PageObject[]; background?: { text?: string } | null; doc?: DocBlock[] }): string {
-  const own = [objectsToText(page.objects), docToText(page.doc)].filter(Boolean).join('\n');
+export function pageSearchText(page: { objects: PageObject[]; background?: { text?: string } | null; doc?: DocBlock[]; md?: { text: string } }): string {
+  const own = [objectsToText(page.objects), docToText(page.doc), page.md?.text ?? ''].filter(Boolean).join('\n');
   return page.background?.text ? (own ? page.background.text + '\n' + own : page.background.text) : own;
 }
 

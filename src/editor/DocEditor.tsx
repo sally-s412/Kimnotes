@@ -4,16 +4,17 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import * as DB from '../lib/db';
 import { headings, inlineToText, isTextBlock, listNumbers, newBlock, sanitizeInline, shortcutFor, textToBlocks, docToText } from '../lib/doc';
-import { promptDialog, t as tr, toast, tracked, updateNotebook, useT } from '../lib/store';
+import { getNotebook, promptDialog, t as tr, toast, tracked, updateNotebook, useT } from '../lib/store';
+import { noteTitleFromBlocks } from '../lib/notes';
 import type { DocBlock, DocBlockType } from '../lib/types';
 import { showMenu, type MenuItem } from '../lib/ui';
 import { pickFile } from '../lib/importers';
 import { useAssetUrl } from '../components/Cover';
 import {
   IcArrowDown, IcArrowUp, IcBold, IcBullets, IcCheckbox, IcClose, IcCode, IcCopy, IcDivider, IcGrip, IcHeading, IcImage, IcItalic,
-  IcLink, IcMarker, IcNumbers, IcPlus, IcQuote, IcRedo, IcStrike, IcTable, IcToc, IcTrash, IcUnderline, IcUndo,
+  IcLink, IcMarker, IcMore, IcNumbers, IcPlus, IcQuote, IcRedo, IcStrike, IcTable, IcToc, IcTrash, IcUnderline, IcUndo,
 } from '../components/Icons';
-import { useSessionVersion, type DocSession } from './session';
+import { useSessionVersion, type DocLike } from './session';
 
 /* ───────── caret helpers ───────── */
 function textLen(el: Node) {
@@ -169,9 +170,22 @@ function insertTypes(): { type: DocBlockType; label: string; icon: ReactNode }[]
 }
 
 const LIST_TYPES: DocBlockType[] = ['li', 'ol', 'check'];
+const MOD = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
 /* ───────── main editor ───────── */
-export function DocEditor({ session, readOnly, showOutline }: { session: DocSession; readOnly: boolean; showOutline: boolean }) {
+export interface DocEditorProps {
+  session: DocLike;
+  readOnly: boolean;
+  showOutline: boolean;
+  /** 'note': quiet toolbar (the rest sits in Aa and …), for Ghi chú and the quick-note sheet */
+  variant?: 'full' | 'note';
+  /** put the caret at the end of the text on mount */
+  autoFocus?: boolean;
+  /** keyboard handling the host adds (e.g. Mod+Enter to finish a quick note) */
+  onHostKey?: (e: KeyboardEvent<HTMLElement>) => boolean;
+}
+
+export function DocEditor({ session, readOnly, showOutline, variant = 'full', autoFocus, onHostKey }: DocEditorProps) {
   const t = useT();
   useSessionVersion(session);
   const pageId = session.order()[0];
@@ -189,6 +203,28 @@ export function DocEditor({ session, readOnly, showOutline }: { session: DocSess
   const [title, setTitle] = useState(nb.title);
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => setTitle(nb.title), [nb.id, nb.title]);
+  // note-style documents have no title field: the first line is the title
+  const autoTitle = !!nb.autoTitle;
+  const compact = variant === 'note';
+
+  // keep the list title in step with the first line (display only; the content is untouched)
+  useEffect(() => {
+    if (!autoTitle || session.draft || readOnly) return;
+    const next = noteTitleFromBlocks(blocks);
+    const id = nb.id;
+    const timer = setTimeout(() => {
+      const cur = getNotebook(id);
+      if (cur && next && cur.title !== next) void updateNotebook(id, { title: next });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [blocks, autoTitle, session, readOnly, nb.id]);
+
+  useLayoutEffect(() => {
+    if (!autoFocus || readOnly) return;
+    const last = [...blocksRef.current].reverse().find(isTextBlock);
+    if (last) focusReq.current = { id: last.id, at: 'end' };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const commit = useCallback(() => {
     if (commitTimer.current) clearTimeout(commitTimer.current);
@@ -323,7 +359,9 @@ export function DocEditor({ session, readOnly, showOutline }: { session: DocSess
 
   /* ───── keyboard in text blocks ───── */
   const onKey = (b: DocBlock) => (e: KeyboardEvent<HTMLElement>, el: HTMLElement) => {
+    // Enter that confirms a Vietnamese/Korean IME composition is not a line break or a save
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (onHostKey?.(e)) return;
     const mod = e.metaKey || e.ctrlKey;
     const k = e.key.toLowerCase();
     if (mod && k === 'z') {
@@ -633,7 +671,36 @@ export function DocEditor({ session, readOnly, showOutline }: { session: DocSess
 
   return (
     <div className="doc-shell">
-      {!readOnly && (
+      {!readOnly && compact && (
+        <div className="doc-toolbar note-toolbar" role="toolbar" aria-label={t('docFormat')} onMouseDown={(e) => (e.target as HTMLElement).closest('button') && e.preventDefault()}>
+          <button className="icon-btn sm" onClick={() => setTypeActive('check')} aria-pressed={activeBlock?.type === 'check'} aria-label={t('docTodo')} title={t('docTodo')}><IcCheckbox size={19} /></button>
+          <button className="icon-btn sm" onClick={() => setTypeActive('li')} aria-pressed={activeBlock?.type === 'li'} aria-label={t('docBullets')} title={t('docBullets')}><IcBullets size={19} /></button>
+          <span className="tb-sep" />
+          <button className="icon-btn sm" onClick={() => document.execCommand('bold')} aria-label={t('bold')} title={`${t('bold')} (${MOD}B)`}><IcBold size={18} /></button>
+          <button className="icon-btn sm" onClick={() => document.execCommand('italic')} aria-label={t('italic')} title={`${t('italic')} (${MOD}I)`}><IcItalic size={18} /></button>
+          <button className="icon-btn sm" onClick={() => void addLink()} aria-label={t('docLink')} title={`${t('docLink')} (${MOD}K)`}><IcLink size={18} /></button>
+          <button
+            className="icon-btn sm aa-btn"
+            aria-haspopup="menu"
+            aria-label={t('noteTextStyle')}
+            title={t('noteTextStyle')}
+            onClick={(e) => openStyleMenu(e.currentTarget)}
+          >
+            <span aria-hidden="true">Aa</span>
+          </button>
+          <button className="icon-btn sm" aria-haspopup="menu" aria-label={t('more')} title={t('noteInsert')} onClick={(e) => openInsertMenu(e.currentTarget)}>
+            <IcMore size={19} />
+          </button>
+          <span className="spacer" />
+          <button className="icon-btn sm" onClick={() => undo(false)} disabled={!session.canUndo && !pendingBefore.current} aria-label={t('undo')} title={`${t('undo')} (${MOD}Z)`}>
+            <IcUndo size={18} />
+          </button>
+          <button className="icon-btn sm" onClick={() => undo(true)} disabled={!session.canRedo} aria-label={t('redo')} title={`${t('redo')} (${MOD}⇧Z)`}>
+            <IcRedo size={18} />
+          </button>
+        </div>
+      )}
+      {!readOnly && !compact && (
         <div className="doc-toolbar" role="toolbar" aria-label={t('docFormat')} onMouseDown={(e) => (e.target as HTMLElement).closest('button') && e.preventDefault()}>
           <button className="icon-btn sm" onClick={() => undo(false)} disabled={!session.canUndo && !pendingBefore.current} aria-label={t('undo')} title={`${t('undo')} (Ctrl+Z)`}>
             <IcUndo size={18} />
@@ -671,8 +738,8 @@ export function DocEditor({ session, readOnly, showOutline }: { session: DocSess
       )}
       <div className="doc-body">
         <div className="doc-scroll" ref={scrollRef} onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onDrop}>
-          <article className="doc-paper" data-testid="doc-paper">
-            <textarea
+          <article className={`doc-paper ${autoTitle ? 'note' : ''}`} data-testid="doc-paper">
+            {!autoTitle && <textarea
               className="doc-title"
               value={title}
               rows={1}
@@ -695,10 +762,12 @@ export function DocEditor({ session, readOnly, showOutline }: { session: DocSess
                   el.style.height = `${el.scrollHeight}px`;
                 }
               }}
-            />
-            <div className="doc-meta">
-              {t('docStats', { w: stats.words, c: stats.chars, m: stats.minutes })}
-            </div>
+            />}
+            {!autoTitle && (
+              <div className="doc-meta">
+                {t('docStats', { w: stats.words, c: stats.chars, m: stats.minutes })}
+              </div>
+            )}
             {blocks.map((b, i) => (
               <div key={b.id} className={`doc-row ${b.type}${active === b.id ? ' active' : ''}`} data-block={b.type} style={b.indent ? { paddingLeft: b.indent * 26 } : undefined}>
                 {!readOnly && (
@@ -709,6 +778,7 @@ export function DocEditor({ session, readOnly, showOutline }: { session: DocSess
                 <BlockView
                   b={b}
                   i={i}
+                  firstOfNote={autoTitle && i === 0}
                   num={nums.get(b.id)}
                   heads={heads}
                   sync={sync}
@@ -759,6 +829,32 @@ export function DocEditor({ session, readOnly, showOutline }: { session: DocSess
     if (!b || !isTextBlock(b)) return;
     setType(b.id, b.type === type ? 'p' : type);
   }
+  function openStyleMenu(anchor: HTMLElement) {
+    const b = blocksRef.current.find((x) => x.id === active) ?? blocksRef.current.find(isTextBlock);
+    const items: MenuItem[] = [
+      { heading: t('noteTextStyle') },
+      ...blockTypes()
+        .filter((bt) => bt.type !== 'callout')
+        .map((bt) => ({ label: bt.label, icon: bt.icon, kbd: bt.hint, checked: b?.type === bt.type, onClick: () => b && setType(b.id, bt.type) })),
+      { sep: true },
+      { label: t('underline'), icon: <IcUnderline size={18} />, kbd: `${MOD}U`, onClick: () => document.execCommand('underline') },
+      { label: t('docStrike'), icon: <IcStrike size={18} />, kbd: `${MOD}⇧X`, onClick: () => document.execCommand('strikeThrough') },
+      { label: t('docHighlight'), icon: <IcMarker size={18} />, kbd: `${MOD}⇧H`, onClick: () => wrapSelection('mark') },
+      { label: t('docInlineCode'), icon: <IcCode size={18} />, kbd: `${MOD}E`, onClick: () => wrapSelection('code') },
+    ];
+    showMenu(anchor, items);
+  }
+  function openInsertMenu(anchor: HTMLElement) {
+    const after = active ?? blocksRef.current[blocksRef.current.length - 1]?.id ?? null;
+    showMenu(anchor, [
+      { heading: t('noteInsert') },
+      ...insertTypes()
+        .filter((x) => x.type !== 'toc')
+        .map((x) => ({ label: x.label, icon: x.icon, onClick: () => void insertSpecial(x.type, after) })),
+      { label: t('docNumbers'), icon: <IcNumbers size={18} />, onClick: () => setTypeActive('ol') },
+      { label: t('docQuote'), icon: <IcQuote size={18} />, onClick: () => setTypeActive('quote') },
+    ]);
+  }
   function openTypeMenu(anchor: HTMLElement, b: DocBlock) {
     showMenu(anchor, blockTypes().map((bt) => ({ label: bt.label, icon: bt.icon, kbd: bt.hint, checked: b.type === bt.type, onClick: () => setType(b.id, bt.type) })));
   }
@@ -768,6 +864,7 @@ const TEXT_OK = (t: DocBlockType) => !['table', 'image', 'divider', 'toc'].inclu
 
 /* ───────── single block ───────── */
 interface BlockViewProps {
+  firstOfNote?: boolean;
   b: DocBlock;
   i: number;
   num?: number;
@@ -787,8 +884,9 @@ interface BlockViewProps {
 function BlockView(p: BlockViewProps) {
   const t = useT();
   const { b } = p;
-  const placeholder =
-    b.type === 'h1' ? t('docH1') : b.type === 'h2' ? t('docH2') : b.type === 'h3' ? t('docH3') : b.type === 'p' ? t('docPlaceholder') : b.type === 'code' ? 'code' : t('docListPlaceholder');
+  const placeholder = p.firstOfNote
+    ? t('notePlaceholder')
+    : b.type === 'h1' ? t('docH1') : b.type === 'h2' ? t('docH2') : b.type === 'h3' ? t('docH3') : b.type === 'p' ? t('docPlaceholder') : b.type === 'code' ? 'code' : t('docListPlaceholder');
   if (isTextBlock(b)) {
     const ed = (
       <Editable

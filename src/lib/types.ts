@@ -50,7 +50,7 @@ export interface PaperSpec {
   orientation: Orientation;
 }
 
-export type NotebookKind = 'notebook' | 'quick' | 'pdf' | 'whiteboard' | 'doc';
+export type NotebookKind = 'notebook' | 'quick' | 'pdf' | 'whiteboard' | 'doc' | 'md';
 
 export interface Notebook {
   id: ID;
@@ -71,6 +71,23 @@ export interface Notebook {
   locked?: boolean;
   /** set on notebooks someone else owns and shared with this account */
   shared?: { role: 'editor' | 'viewer'; ownerEmail: string | null };
+  /**
+   * Note-style document: the title shown in lists is derived from the first line of the
+   * content, so the editor shows no separate title and the content is never shortened.
+   */
+  autoTitle?: boolean;
+}
+
+/**
+ * Raw Markdown kept byte-faithful: `text` is the decoded UTF-8 source exactly as in the
+ * file (CRLF/LF, trailing spaces, front matter), without a leading BOM, which is recorded
+ * in `bom`. The preview is rendered from this string and never written back.
+ */
+export interface MdSource {
+  text: string;
+  bom?: boolean;
+  /** original file name, for reference and export */
+  fileName?: string;
 }
 
 export interface PageBackgroundPdf {
@@ -92,6 +109,8 @@ export interface Page {
   objects: PageObject[];
   /** Block content of a long-form document (notebook kind 'doc'). */
   doc?: DocBlock[];
+  /** Markdown source (notebook kind 'md'). */
+  md?: MdSource;
   bookmarked: boolean;
   trashedAt?: number | null;
   createdAt: number;

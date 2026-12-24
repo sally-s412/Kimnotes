@@ -40,7 +40,7 @@ function LockDialog({ req }: { req: LockReq }) {
       inputRef.current?.focus();
     } else req.resolve(true);
   };
-  const useBio = async () => {
+  const unlockWithBio = async () => {
     setErr(null);
     if (await bioVerify()) req.resolve(true);
     else setErr(t('lockBioFail'));
@@ -95,7 +95,7 @@ function LockDialog({ req }: { req: LockReq }) {
           )}
           <div className="actions">
             {!setting && hasBio && (
-              <button type="button" className="btn btn-ghost" onClick={() => void useBio()}>
+              <button type="button" className="btn btn-ghost" onClick={() => void unlockWithBio()}>
                 {t('lockUseBio')}
               </button>
             )}

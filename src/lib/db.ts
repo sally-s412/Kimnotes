@@ -204,6 +204,11 @@ export async function deleteFolderRecord(id: string) {
 }
 
 
+/** Whether two copies of a page hold different content (ink, document blocks or Markdown). */
+export function pageContentDiffers(a: Page, b: Page): boolean {
+  return JSON.stringify(a.objects) !== JSON.stringify(b.objects) || JSON.stringify(a.doc ?? null) !== JSON.stringify(b.doc ?? null) || JSON.stringify(a.md ?? null) !== JSON.stringify(b.md ?? null);
+}
+
 /**
  * Save a page with optimistic concurrency. `baseRev` is the revision this
  * editor loaded. If the stored revision moved on (another tab/device saved),
@@ -214,7 +219,7 @@ export async function savePageSafe(page: Page, baseRev: number, text: string, co
   const tx = d.transaction(['pages', 'pageText', 'notebooks'], 'readwrite');
   const pages = tx.objectStore('pages');
   const cur = await pages.get(page.id);
-  if (cur && cur.rev !== baseRev && JSON.stringify(cur.objects) !== JSON.stringify(page.objects)) {
+  if (cur && cur.rev !== baseRev && pageContentDiffers(cur, page)) {
     const copy: Page = {
       ...page,
       id: crypto.randomUUID(),

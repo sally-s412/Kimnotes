@@ -214,9 +214,26 @@ async function wipeLocalLibrary() {
   const tx = d.transaction([...stores], 'readwrite');
   await Promise.all([...stores.map((n) => tx.objectStore(n).clear()), tx.done]);
   for (const k of ['syncCursor', 'syncShares', 'syncAccount']) await setMeta(k, undefined);
+  // the old owner-less quick-note draft must not pass to whoever signs in next
+  remember('kimnotes.quickDraft', null);
   useApp.setState({ folders: [], notebooks: [] });
   updateSettings({ tabs: [], activeTab: 0, lock: undefined });
   navigate({ name: 'library', folderId: null });
+}
+
+/**
+ * Whether this notebook (or one of its pages) has local changes the server has not
+ * confirmed yet. Used for the per-note sync status line.
+ */
+export async function notebookPending(nbId: string): Promise<boolean> {
+  const d = await DB.db();
+  const [nb, pages, recs] = await Promise.all([d.get('notebooks', nbId), DB.getPages(nbId), d.getAllFromIndex('sync', 'byNotebook', nbId)]);
+  if (!nb) return false;
+  if (nb.shared?.role === 'viewer') return false;
+  const rec = new Map(recs.map((r) => [r.key, r]));
+  const nbRec = (await d.get('sync', `notebook:${nbId}`)) ?? null;
+  if (!nbRec || nbRec.sig !== sigOf('notebook', nb, !nb.shared)) return true;
+  return pages.some((p) => rec.get(`page:${p.id}`)?.sig !== sigOf('page', p));
 }
 
 /** How many local changes the server has not confirmed yet. */

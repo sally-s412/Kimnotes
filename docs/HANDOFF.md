@@ -279,3 +279,61 @@ Mục Lịch chỉ hiện khi máy chủ đã cấu hình ít nhất một trong
 - Kiểm thử máy chủ (`src/test/meet-server.test.ts`): luồng OAuth và chặn dùng lại `state` của tài khoản khác hoặc đã hết hạn, token được mã hoá, làm mới access token, lọc sự kiện huỷ, đọc link Meet, gửi bot kèm token, theo dõi trạng thái, chỉ một thiết bị nhận biên bản, giới hạn số bot, tài khoản khác không xem hay dừng được bot của bạn.
 - E2E (`e2e/calendar.spec.ts`): ẩn khi chưa cấu hình, kết nối, danh sách theo ngày, hỏi đồng ý trước khi gửi bot, biên bản thành tài liệu trong Thư viện, dán link Meet, tạo ghi chú họp.
 - **Chưa kiểm tra được ở đây:** đăng nhập Google thật, bot vào một cuộc họp Meet thật, chuyển giọng nói và tóm tắt thật (môi trường phát triển không tải được mô hình Gipformer và trình duyệt của bot). Hãy thử một cuộc họp ngắn sau khi dựng máy chủ.
+
+## 12. Ghi chú và Markdown (1.6)
+
+### Đã làm
+- **Mục "Ghi chú"** (`#/notes`, `#/notes/<id>`) ngang hàng Thư viện. Hiện ghi chú văn bản (sổ `kind: 'doc'`, `autoTitle: true`) và ghi chú Markdown (`kind: 'md'`). ID dùng chung với Thư viện, tìm kiếm, sync, sao lưu và lịch sử.
+- **Ghi nhanh**: ⌥N / nút bút. Trên máy tính là bảng nổi 520px, trên điện thoại là toàn màn hình với nút "Xong" và thanh định dạng nằm trên bàn phím. Khung này không chặn thao tác: đóng xong thì vẫn ở đúng trang PDF và đúng vị trí cuộn.
+  - Dòng đầu là tiêu đề. Nội dung giữ nguyên cả dòng; chỉ tên hiển thị bị rút gọn ở 120 ký tự. Đã sửa lỗi `splitNote` cắt dòng đầu.
+  - Ghi chú trống thì bỏ khi đóng. Bấm "Xong" hai lần vẫn chỉ tạo một bản ghi.
+  - IME (tiếng Việt, tiếng Hàn): Enter lúc đang ghép chữ không lưu và không tách dòng.
+- **Nháp**: lưu theo tài khoản (mã băm của email, không lưu email) và theo ID, độ trễ 300ms.
+  - Ghi ngay khi rời ô soạn, khi ẩn app hoặc đóng trang, và khi bấm "Xong".
+  - Nháp chỉ bị xóa sau khi đã ghi chắc vào IndexedDB.
+  - Khóa cũ `kimnotes.quickDraft` chỉ được nhận lại trên bản triển khai không có tài khoản. Khóa này bị xóa khi xóa dữ liệu trên máy.
+- **Danh sách**: nhóm "Đã ghim" trước, sau đó Hôm nay / Hôm qua / Trước đó.
+  - Tìm không dấu. Lọc theo Tất cả / Đã ghim / Markdown / Thư mục.
+  - Ghim, chuyển thư mục, đổi tên (Markdown), đặt riêng tư, chuyển vào thùng rác có Hoàn tác.
+  - Phím ↑/↓ để chọn, ⌘⌫ để chuyển vào thùng rác.
+  - Giữ bộ lọc và vị trí cuộn. Ghi chú riêng tư bị ẩn nội dung và không tìm được.
+- **Trạng thái lưu** lấy từ dữ liệu thật: Đã lưu trên máy / Đang đồng bộ / Đã đồng bộ / Chưa đồng bộ · Thử lại / Chưa lưu · Thử lại · Sao chép.
+- **Xung đột**: `savePageSafe` giờ so cả `doc` và `md`. Trước đây hai tab sửa cùng một văn bản sẽ ghi đè nhau; nay sinh ra một trang bản sao. Màn Ghi chú hiện thanh "Tách thành ghi chú riêng".
+- **Markdown từ thiết bị**: chọn file `.md` / `.markdown` (không phân biệt hoa thường, kể cả khi MIME trống), hoặc kéo thả trên máy tính.
+  - File mở thẳng ở chế độ xem trước, chỉ nằm trong bộ nhớ: không có bản ghi, không đồng bộ, không gửi cho AI.
+  - Đóng file đã sửa thì hỏi: Lưu bản sao / Xuất .md / Bỏ thay đổi / Tiếp tục sửa. Không bao giờ ghi đè file trên thiết bị.
+  - Lưu vào KimNotes: tên mặc định là tên file, trùng tên thì gợi ý thêm "(2)".
+- **Chuỗi gốc là nguồn sự thật** (`page.md.text`, cờ `bom`). Giữ front matter, khoảng trắng cuối dòng, CRLF và BOM.
+  - Textarea luôn trả về LF, nên khi sửa file CRLF ứng dụng tự đổi lại thành CRLF.
+  - Xuất file chưa sửa cho ra đúng từng byte (có e2e kiểm tra).
+- **Chế độ hiển thị**: Nguồn / Chia đôi / Xem trước (Ctrl/⌘+Alt+1/2/3).
+  - Chia đôi bắt đầu 50/50, kéo được, mỗi bên tối thiểu 360px, nhấn đúp để về 50/50.
+  - Có tùy chọn cuộn cùng nhau, giữ vị trí đọc khi đổi chế độ, mục lục khi màn hình rộng.
+  - Trên điện thoại chỉ có Nguồn / Xem trước.
+- **Render**: react-markdown + remark-gfm, tải lười (chunk `MarkdownEditor`, khoảng 57KB gzip).
+  - HTML nhúng hiện ra dạng chữ, không chạy.
+  - Chỉ cho phép liên kết http(s), mailto, tel và #.
+  - Ảnh https chỉ tải khi bấm. Ảnh đường dẫn tương đối hiện ô giữ chỗ.
+  - Mermaid và công thức toán hiện dạng nguồn. Khối code có nút sao chép. Bảng và code rộng thì cuộn trong khối.
+- **Lỗi đọc file** đều có lý do cụ thể: file nhị phân, không phải UTF-8, quá 1,5MB, sai đuôi file. File trống hiện "Tệp trống" kèm nút Sửa.
+
+### Dữ liệu và tương thích
+- Không có migration hàng loạt. Thêm các trường tùy chọn: `Notebook.kind = 'md'`, `Notebook.autoTitle`, `Page.md`.
+  - Ghi chú nhanh cũ vẫn là sổ "doc" bình thường.
+  - Sao lưu/khôi phục và đồng bộ đều chuyển JSON nguyên vẹn, nên trường mới đi kèm.
+- **Client cũ**: chưa cập nhật thì thấy sổ `md` như một trang trống. Client cũ chỉ ghi lại trang khi có nét vẽ mới; vì dữ liệu trang được trải ra bằng spread nên `md` vẫn được giữ.
+  - PWA tự cập nhật nên khoảng thời gian rủi ro ngắn.
+- **Rollback**: quay về bản 1.5 không mất dữ liệu. Ghi chú văn bản vẫn mở được; ghi chú Markdown hiện trống cho tới khi cập nhật lại.
+
+### Kiểm thử
+- `npm run lint`: 0 lỗi (chỉ còn các cảnh báo có từ trước).
+- `npm run check`: 79/79 unit test, trong đó `src/test/notes.test.ts` là file mới.
+- `npm run build`: OK.
+- `npm run e2e`: 58/58. Các file mới: `e2e/notes.spec.ts` (Q1–Q4), `e2e/markdown.spec.ts` (M1–M3, R1), cùng phần bổ sung trong `mobile.spec.ts` và `quick.spec.ts`.
+- Ảnh chụp: `docs/screenshots/notes/` gồm 3 kích thước (1440×900, 834×1194, 390×844) × sáng/tối.
+
+### Giới hạn còn lại
+- Ghi chú Markdown tối đa 1,5MB (giới hạn một item sync khoảng 3,4MB).
+- Chưa có bộ soạn Markdown có tô màu cú pháp; phần nguồn là textarea.
+- Bấm vào checkbox trong bản xem trước Markdown chưa sửa được nguồn (bản xem trước chỉ để đọc, đúng theo brief).
+- Xung đột trên Markdown sinh ra bản sao nguyên văn, chưa gộp từng dòng.

@@ -126,3 +126,15 @@ export const IcVideo = (p: P) => <I {...p}><rect x="3.5" y="7" width="12" height
 export const IcRefresh = (p: P) => <I {...p}><path d="M19 12a7 7 0 1 1-2.1-5M19 4.5V8h-3.5" /></I>;
 export const IcPlace = (p: P) => <I {...p}><path d="M12 20.5s-6-5.6-6-10.5a6 6 0 0 1 12 0c0 4.9-6 10.5-6 10.5z" /><circle cx="12" cy="10" r="2.2" /></I>;
 export const IcExternal = (p: P) => <I {...p}><path d="M13.5 5.5h5v5M18.5 5.5 11 13M16 14v4a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 5 18v-8a1.5 1.5 0 0 1 1.5-1.5h4" /></I>;
+/* notes + Markdown */
+export const IcNotes = (p: P) => <I {...p}><rect x="5" y="3.8" width="14" height="16.4" rx="2.6" /><path d="M8.6 8.6h6.8M8.6 12h6.8M8.6 15.4h4" /></I>;
+export const IcCompose = (p: P) => <I {...p}><path d="M11.5 4.8H7a2.5 2.5 0 0 0-2.5 2.5V17A2.5 2.5 0 0 0 7 19.5h9.7a2.5 2.5 0 0 0 2.5-2.5v-4.5" /><path d="M17.4 4.2a1.9 1.9 0 0 1 2.7 2.7l-6.9 6.9-3.4.8.8-3.4z" /></I>;
+export const IcMarkdown = (p: P) => <I {...p}><rect x="2.8" y="5.8" width="18.4" height="12.4" rx="2.4" /><path d="M6.4 15V9l2.6 3 2.6-3v6M16.2 9v5.6M14 12.6l2.2 2.4 2.2-2.4" /></I>;
+export const IcFileOpen = (p: P) => <I {...p}><path d="M13.5 3.8H7.3a2 2 0 0 0-2 2v12.4a2 2 0 0 0 2 2h9.4a2 2 0 0 0 2-2V9z" /><path d="M13.5 3.8V9h5.2M12 17.2v-5.4M9.6 14.2 12 11.8l2.4 2.4" /></I>;
+export const IcSource = (p: P) => <I {...p}><path d="m9 7.5-4.5 4.5L9 16.5M15 7.5l4.5 4.5-4.5 4.5" /></I>;
+export const IcSplitView = (p: P) => <I {...p}><rect x="3.5" y="5" width="17" height="14" rx="2.4" /><path d="M12 5v14" /></I>;
+export const IcReader = (p: P) => <I {...p}><path d="M2.8 12s3.4-6.2 9.2-6.2 9.2 6.2 9.2 6.2-3.4 6.2-9.2 6.2S2.8 12 2.8 12z" /><circle cx="12" cy="12" r="2.6" /></I>;
+export const IcBack = (p: P) => <I {...p}><path d="M14.5 6 8.5 12l6 6" /></I>;
+export const IcCloudCheck = (p: P) => <I {...p}><path d="M7.4 18.2h9.8a3.9 3.9 0 0 0 .5-7.8 5.6 5.6 0 0 0-10.8 1.3 3.3 3.3 0 0 0 .5 6.5z" /><path d="m9.6 13.9 1.8 1.8 3.4-3.6" /></I>;
+export const IcDevice = (p: P) => <I {...p}><rect x="6.5" y="3.5" width="11" height="17" rx="2.4" /><path d="M10.6 17.4h2.8" /></I>;
+export const IcSyncing = (p: P) => <I {...p}><path d="M19 12a7 7 0 0 1-12.1 4.8M5 12a7 7 0 0 1 12.1-4.8" /><path d="M17.4 3.8v3.6h-3.6M6.6 20.2v-3.6h3.6" /></I>;
