@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
 import { relativeDate } from '../lib/i18n';
+import { exportMd } from '../lib/mdFile';
+import { getPage } from '../lib/db';
+import type { Notebook as NB } from '../lib/types';
+
+/** Markdown notes export their own source, byte for byte. */
+async function exportMdNotebook(n: NB) {
+  const page = n.pageOrder[0] ? await getPage(n.pageOrder[0]) : undefined;
+  if (page?.md) await exportMd(n.title, page.md);
+}
 import {
   confirmDialog,
   createFolder,
@@ -78,7 +87,9 @@ export function notebookMenu(n: Notebook): MenuItem[] {
         if (dest !== undefined) await moveNotebook(n.id, dest);
       },
     },
-    { label: tr('exportPdf'), icon: <IcMove size={18} style={{ transform: 'rotate(-90deg)' }} />, onClick: () => void exportNotebookPdf(n) },
+    n.kind === 'md'
+      ? { label: tr('mdExport'), icon: <IcMove size={18} style={{ transform: 'rotate(-90deg)' }} />, onClick: () => void exportMdNotebook(n) }
+      : { label: tr('exportPdf'), icon: <IcMove size={18} style={{ transform: 'rotate(-90deg)' }} />, onClick: () => void exportNotebookPdf(n) },
     ...(useSync.getState().configured ? [{ label: tr('shareBtn'), icon: <IcUsers size={18} />, onClick: () => openShare(n.id) } as MenuItem] : []),
     { sep: true },
     { label: n.locked ? tr('lockMakePublic') : tr('lockMakePrivate'), icon: n.locked ? <IcUnlock size={18} /> : <IcLock size={18} />, onClick: () => void toggleNotebookLock(n) },

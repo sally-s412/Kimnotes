@@ -32,6 +32,7 @@ export type Route =
   | { name: 'trash' }
   | { name: 'settings' }
   | { name: 'calendar' }
+  | { name: 'notes'; id?: string | null }
   | { name: 'editor' };
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -132,9 +133,10 @@ export async function tracked<T>(p: Promise<T>): Promise<T> {
 }
 
 /* ───────── toasts & dialogs ───────── */
-export function toast(text: string, kind: Toast['kind'] = 'info', action?: Toast['action']) {
-  const id = uid();
-  set((s) => ({ toasts: [...s.toasts, { id, text, kind, action }] }));
+/** `key`: a newer toast with the same key replaces the older one (e.g. one "Đã lưu" at a time). */
+export function toast(text: string, kind: Toast['kind'] = 'info', action?: Toast['action'], key?: string) {
+  const id = key ? `${key}:${uid()}` : uid();
+  set((s) => ({ toasts: [...(key ? s.toasts.filter((x) => !x.id.startsWith(`${key}:`)) : s.toasts), { id, text, kind, action }] }));
   setTimeout(() => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })), action ? 6500 : 3800);
 }
 export function dismissToast(id: string) {
@@ -185,6 +187,8 @@ export function routeToHash(r: Route): string {
       return r.folderId ? `#/folder/${r.folderId}` : '#/library';
     case 'editor':
       return '#/notebook';
+    case 'notes':
+      return r.id ? `#/notes/${r.id}` : '#/notes';
     default:
       return `#/${r.name}`;
   }
@@ -202,6 +206,8 @@ export function hashToRoute(h: string): Route {
       return { name: parts[0] };
     case 'notebook':
       return { name: 'editor' };
+    case 'notes':
+      return { name: 'notes', id: parts[1] || null };
     default:
       return { name: 'library', folderId: null };
   }
@@ -223,7 +229,7 @@ export async function initApp() {
     if (nav === 'vi') settings.lang = 'vi';
   }
   // drop tabs that point to missing notebooks
-  settings.tabs = settings.tabs.filter((tb) => lib.notebooks.some((n) => n.id === tb.notebookId && !n.trashedAt));
+  settings.tabs = settings.tabs.filter((tb) => lib.notebooks.some((n) => n.id === tb.notebookId && !n.trashedAt && n.kind !== 'md'));
   settings.activeTab = Math.min(settings.activeTab, Math.max(0, settings.tabs.length - 1));
   let route = hashToRoute(location.hash);
   if (route.name === 'editor' && settings.tabs.length === 0) route = { name: 'library', folderId: null };
@@ -345,7 +351,7 @@ export function newPage(notebookId: string, paper: PaperSpec, title = ''): Page 
   return { id: uid(), notebookId, title, templateId: paper.templateId, w, h, objects: [], bookmarked: false, createdAt: Date.now(), updatedAt: Date.now(), rev: 1 };
 }
 
-export async function createNotebook(opts: { title: string; folderId: string | null; cover: CoverSpec; paper: PaperSpec; kind?: NotebookKind; pages?: Page[] }) {
+export async function createNotebook(opts: { title: string; folderId: string | null; cover: CoverSpec; paper: PaperSpec; kind?: NotebookKind; pages?: Page[]; autoTitle?: boolean }) {
   const id = uid();
   const now = Date.now();
   const pages = opts.pages?.map((p) => ({ ...p, notebookId: id })) ?? [newPage(id, opts.paper)];
@@ -363,6 +369,7 @@ export async function createNotebook(opts: { title: string; folderId: string | n
     createdAt: now,
     updatedAt: now,
     openedAt: now,
+    ...(opts.autoTitle ? { autoTitle: true } : {}),
   };
   await tracked(DB.createNotebookWithPages(nb, pages, pages.map((p) => ({ pageId: p.id, notebookId: id, text: pageSearchText(p) }))));
   set((s) => ({ notebooks: [...s.notebooks, nb] }));
@@ -482,6 +489,13 @@ export function openNotebook(id: string, pageId?: string, query?: string) {
   const target = getNotebook(id);
   if (isLockedNow(target)) {
     void ensureUnlocked(target).then((ok) => ok && openNotebook(id, pageId, query));
+    return;
+  }
+  // Markdown has its own reader/editor in Ghi chú; the canvas editor cannot show it
+  if (target?.kind === 'md') {
+    void updateNotebook(id, { openedAt: Date.now() }, false);
+    if (query) set({ jump: { notebookId: id, pageId: pageId ?? target.pageOrder[0] ?? '', query, nonce: Date.now() } });
+    navigate({ name: 'notes', id });
     return;
   }
   const s = get().settings;

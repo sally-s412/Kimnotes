@@ -12,10 +12,18 @@ import {
 } from '../lib/store';
 import { showMenu } from '../lib/ui';
 import type { Folder, Lang, ThemePref } from '../lib/types';
+import { IcNotes } from './Icons';
 import { IcBook, IcCalendar, IcChevDown, IcChevRight, IcClock, IcFolder, IcGear, IcGlobe, IcHeart, IcMoon, IcPlus, IcSun, IcTrash } from './Icons';
 import { Wordmark } from './Logo';
 import { SyncStatusLine } from './Account';
 import { useMeet } from '../lib/meetings';
+import { useNotesUi } from '../lib/notesUi';
+
+/** On wide screens Ghi chú reopens the note last read; phones start at the list. */
+function lastNoteId() {
+  const id = useNotesUi.getState().lastId;
+  return window.innerWidth > 760 && id && useApp.getState().notebooks.some((n) => n.id === id && !n.trashedAt) ? id : null;
+}
 
 export const DND = 'application/x-kimnotes';
 
@@ -144,6 +152,9 @@ export function Sidebar() {
           >
             <span className="nav-lib-ic"><IcFolder className="ic-light" /><IcBook className="ic-dark" /></span>
             {t('library')}
+          </button>
+          <button className="nav-item" aria-current={cur('notes')} onClick={() => navigate({ name: 'notes', id: lastNoteId() })} data-testid="nav-notes">
+            <IcNotes /> {t('notes')}
           </button>
           <button className="nav-item" aria-current={cur('recent')} onClick={nav('recent')}>
             <IcClock /> {t('recent')}

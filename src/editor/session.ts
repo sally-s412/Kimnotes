@@ -13,6 +13,7 @@ type Cmd =
   | { kind: 'structure'; beforeOrder: string[]; afterOrder: string[]; before: Page[]; after: Page[]; label?: string };
 
 const SAVE_DELAY = 450;
+const NOTE_SAVE_DELAY = 300;
 const tabId = uid();
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kimnotes') : null;
 
@@ -123,6 +124,14 @@ export class DocSession {
     this.undoStack.push({ kind: 'objects', pageId, before, after });
     this.redoStack = [];
     this.pages.set(pageId, { ...p, objects: after, updatedAt: Date.now() });
+    this.markDirty(pageId);
+  }
+  /* ───────── Markdown source ───────── */
+  /** Replace the Markdown source of a page. Undo is the text field's own history. */
+  setMd(pageId: string, text: string) {
+    const p = this.pages.get(pageId);
+    if (!p || !p.md || p.md.text === text) return;
+    this.pages.set(pageId, { ...p, md: { ...p.md, text }, updatedAt: Date.now() });
     this.markDirty(pageId);
   }
   /* ───────── long-form document edits ───────── */
@@ -337,7 +346,9 @@ export class DocSession {
   private scheduleSave() {
     useApp.setState({ save: 'saving' });
     if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => void this.flush(), SAVE_DELAY);
+    // notes save sooner: typing there is the whole content
+    const kind = this.notebook?.kind;
+    this.saveTimer = setTimeout(() => void this.flush(), kind === 'doc' || kind === 'md' ? NOTE_SAVE_DELAY : SAVE_DELAY);
   }
 
   private fail(e: unknown) {
@@ -413,7 +424,23 @@ export function getSession(id: string): DocSession {
   return s;
 }
 
-export function useSessionVersion(s: DocSession | null) {
+/** What the document editor needs from a session: an open notebook or an unsaved draft. */
+export interface DocLike {
+  pages: Map<string, Page>;
+  readonly notebook: Notebook;
+  /** true for a quick-note draft that is not in the library yet */
+  readonly draft?: boolean;
+  order(): string[];
+  setDoc(pageId: string, doc: DocBlock[], before?: DocBlock[]): void;
+  undo(): void;
+  redo(): void;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  subscribe(fn: () => void): () => void;
+  version: number;
+}
+
+export function useSessionVersion(s: DocLike | null) {
   return useSyncExternalStore(
     (fn) => (s ? s.subscribe(fn) : () => {}),
     () => (s ? s.version : 0),

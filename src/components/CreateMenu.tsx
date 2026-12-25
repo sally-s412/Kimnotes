@@ -1,5 +1,6 @@
 import { createFolder, quickNote, useApp, useT } from "../lib/store";
-import { openCompose } from "./QuickCompose";
+import { openCompose } from "../lib/compose";
+import { openMarkdownPicker } from "../lib/mdFile";
 import { closeMenu, showMenu } from "../lib/ui";
 import {
   createDocument,
@@ -9,7 +10,8 @@ import {
 } from "../lib/importers";
 import {
   IcBoard,
-  IcBolt,
+  IcCompose,
+  IcFileOpen,
   IcBook,
   IcCamera,
   IcDoc,
@@ -30,7 +32,13 @@ function CreateGrid({ folderId }: { folderId: string | null }) {
   const t = useT();
   const mod = navigator.platform.toLowerCase().includes("mac") ? "⌥" : "Alt+";
   const items = [
-    { ic: <IcBolt />, label: t("quickNote"), sub: `${mod}N`, run: openCompose },
+    { ic: <IcCompose />, label: t("quickNote"), sub: `${mod}N`, run: openCompose },
+    {
+      ic: <IcFileOpen />,
+      label: t("mdOpen"),
+      sub: "Markdown",
+      run: () => void openMarkdownPicker(),
+    },
     {
       ic: <IcPen />,
       label: t("quickHandwrite"),
@@ -107,11 +115,11 @@ export function CreateButton({ folderId }: { folderId: string | null }) {
       <button
         className="btn compose-fab"
         onClick={openCompose}
-        aria-label={t("quickNote")}
-        title={t("quickNote")}
+        aria-label={t("writeNote")}
+        title={`${t("writeNote")} (⌥N)`}
         data-testid="compose-fab"
       >
-        <IcBolt size={20} /> <span>{t("quickNote")}</span>
+        <IcCompose size={20} /> <span>{t("writeNote")}</span>
       </button>
       <button
         className="btn btn-primary create-btn"
