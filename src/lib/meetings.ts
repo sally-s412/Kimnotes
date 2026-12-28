@@ -121,6 +121,21 @@ export async function botHealth(): Promise<boolean | null> {
   }
 }
 
+const STEPS = ['joining', 'waiting', 'recording', 'uploading', 'transcribing', 'diarizing', 'summarizing', 'saving'] as const;
+/**
+ * What to show for a job. Worker messages such as "summarizing_failed: RuntimeError" are
+ * turned into words; the raw text stays available as a tooltip.
+ */
+export function botMessage(m: Pick<Meeting, 'status' | 'message' | 'imported'>): { text: string; partial?: boolean } {
+  if (m.imported) return { text: t(m.status === 'error' ? 'botPartialSaved' : 'botDone'), partial: m.status === 'error' };
+  if (m.status === 'gone') return { text: t('botGone') };
+  if (m.status === 'error') {
+    const step = STEPS.find((s) => new RegExp(`\\b${s}`, 'i').test(m.message) || m.status === s);
+    return { text: step ? t('botFailedAt', { step: t(`botStep_${step}`) }) : t('botFailed') };
+  }
+  return { text: m.message || t('botWorking') };
+}
+
 /** 75 → "1:15", 3725 → "1:02:05" */
 export function clock(sec: number) {
   const s = Math.max(0, Math.floor(sec));
@@ -189,11 +204,12 @@ async function saveDoc(title: string, blocks: DocBlock[]) {
   });
 }
 
-export function minutesBlocks(m: Pick<Meeting, 'title' | 'meetUrl' | 'startsAt' | 'createdAt'>, r: MeetingResult): DocBlock[] {
+export function minutesBlocks(m: Pick<Meeting, 'title' | 'meetUrl' | 'startsAt' | 'createdAt'>, r: MeetingResult, failure: string | null = null): DocBlock[] {
   const b: DocBlock[] = [];
   const meta = [fmtWhen(m.startsAt ?? m.createdAt)];
   if (r.duration_sec) meta.push(fmtDur(r.duration_sec));
   b.push(p(meta.join(' · ')));
+  if (failure) b.push(newBlock('callout', { html: esc(`${failure}. ${t('botPartialNote')}`) }));
   b.push(newBlock('h2', { html: esc(t('meetSummary')) }));
   for (const para of (r.summary || t('meetNoSummary')).split(/\n{2,}/)) {
     for (const line of para.split('\n').map((x) => x.trim()).filter(Boolean)) {
@@ -223,7 +239,8 @@ export function minutesBlocks(m: Pick<Meeting, 'title' | 'meetUrl' | 'startsAt' 
   return b;
 }
 
-export const saveMinutes = (m: Meeting, r: MeetingResult) => saveDoc(`${t('meetMinutesPrefix')}: ${m.title || r.title || 'Google Meet'}`, minutesBlocks(m, r));
+export const saveMinutes = (m: Meeting, r: MeetingResult) =>
+  saveDoc(`${t('meetMinutesPrefix')}: ${m.title || r.title || 'Google Meet'}`, minutesBlocks(m, r, m.status === 'error' ? botMessage({ ...m, imported: false }).text : null));
 
 /** A blank meeting-notes document for an event, to type in during the meeting. */
 export async function meetingNote(ev: CalEvent) {

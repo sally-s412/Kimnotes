@@ -2008,3 +2008,4 @@ button {
 .cal-bot-health.down { color: var(--danger); }
 .cal-job-people { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabnum { font-variant-numeric: tabular-nums; }
+.cal-job-err { color: var(--danger); font-size: 13px; }

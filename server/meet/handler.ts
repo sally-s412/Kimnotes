@@ -320,7 +320,7 @@ export async function handleMeet(req: Request, db: Db, env: MeetEnv): Promise<Re
         const u = needUser();
         const b = (await req.json().catch(() => ({}))) as { jobId?: unknown };
         const rows = await db.query<MeetingRow>(
-          `update kim_meetings set imported = true, updated_at = $3 where job_id = $1 and user_id = $2 and status = 'done' and not imported returning *`,
+          `update kim_meetings set imported = true, updated_at = $3 where job_id = $1 and user_id = $2 and status in ('done','error') and result is not null and result <> 'null'::jsonb and not imported returning *`,
           [String(b.jobId ?? ''), u.id, now],
         );
         if (!rows[0]) throw new HttpError(409, 'already_claimed');
@@ -422,7 +422,8 @@ function publicRow(r: MeetingRow) {
     startsAt: r.starts_at == null ? null : num(r.starts_at),
     status: r.status,
     message: r.message ?? '',
-    ready: r.status === 'done' && !r.imported,
+    // a failed job can still carry what was done before the failure (e.g. the transcript)
+    ready: (r.status === 'done' || (r.status === 'error' && hasResult(r.result))) && !r.imported,
     imported: r.imported,
     elapsedSec: r.elapsed_sec == null ? null : num(r.elapsed_sec),
     participants: Array.isArray(r.participants) ? (r.participants as string[]) : [],
@@ -435,6 +436,13 @@ async function ownRow(db: Db, u: User, req: Request) {
   const row = (await db.query<MeetingRow>(`select * from kim_meetings where job_id = $1 and user_id = $2`, [String(b.jobId ?? ''), u.id]))[0];
   if (!row) throw new HttpError(404, 'not_found');
   return row;
+}
+
+/** A result worth turning into minutes: at least some transcript or summary. */
+function hasResult(r: unknown): boolean {
+  if (!r || typeof r !== 'object') return false;
+  const o = r as { transcript?: unknown; summary?: unknown };
+  return (Array.isArray(o.transcript) && o.transcript.length > 0) || (typeof o.summary === 'string' && o.summary.trim().length > 0);
 }
 
 function logWorker(what: string, r: Response) {
@@ -459,10 +467,11 @@ async function refreshJob(db: Db, f: typeof fetch, w: NonNullable<MeetEnv['worke
       if (typeof s.elapsed_sec === 'number' && Number.isFinite(s.elapsed_sec)) row.elapsed_sec = Math.max(0, Math.round(s.elapsed_sec));
       if (Array.isArray(s.participants)) row.participants = s.participants.filter((x) => typeof x === 'string').slice(0, 100).map((x) => x.slice(0, 120));
       if (row.status === 'done') row.result = s.result ?? null;
+      else if (row.status === 'error' && hasResult(s.result)) row.result = s.result;
     } else return;
     await db.query(
       `update kim_meetings set status = $2, message = $3, result = coalesce($4::jsonb, result), elapsed_sec = coalesce($5, elapsed_sec), participants = coalesce($6::jsonb, participants), updated_at = $7 where job_id = $1`,
-      [row.job_id, row.status, row.message, row.status === 'done' ? JSON.stringify(row.result ?? null) : null, row.elapsed_sec ?? null, row.participants ? JSON.stringify(row.participants) : null, now],
+      [row.job_id, row.status, row.message, row.status === 'done' || (row.status === 'error' && hasResult(row.result)) ? JSON.stringify(row.result ?? null) : null, row.elapsed_sec ?? null, row.participants ? JSON.stringify(row.participants) : null, now],
     );
   } catch {
     /* worker unreachable: keep the last known state */
