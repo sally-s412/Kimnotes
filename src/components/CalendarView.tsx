@@ -20,6 +20,7 @@ import {
   botHealth,
   botMessage,
   refreshBotResult,
+  recoverBotJob,
   clock,
   startMeetPolling,
   stopBot,
@@ -61,6 +62,7 @@ function botErrorKey(e: unknown): Key {
   if (code === 'bot_auth') return 'botErrAuth';
   if (code === 'bot_bad_input') return 'botErrInput';
   if (code === 'bot_not_failed') return 'botErrNotFailed';
+  if (code === 'bad_job_id' || code === 'not_found') return 'botErrJobNotFound';
   return 'botErr';
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -736,6 +738,22 @@ function BotPanel({ send, busy }: { send: (url: string, title: string) => Promis
   const meetings = useMeet((m) => m.meetings);
   const [paste, setPaste] = useState('');
   const [refreshing, setRefreshing] = useState<string | null>(null);
+  const [jobInput, setJobInput] = useState('');
+  const recover = async () => {
+    const id = jobInput.trim();
+    if (!id) return;
+    setRefreshing('recover');
+    try {
+      const m = await recoverBotJob(id);
+      setJobInput('');
+      if (m.status === 'done') toast(t('botRefreshDone'), 'success');
+      else if (!isActive(m)) toast(botMessage(m).text, 'error');
+    } catch (e) {
+      toast(t(botErrorKey(e)), 'error');
+    } finally {
+      setRefreshing(null);
+    }
+  };
   const refresh = async (jobId: string) => {
     setRefreshing(jobId);
     try {
@@ -789,7 +807,7 @@ function BotPanel({ send, busy }: { send: (url: string, title: string) => Promis
               <div>
                 <strong>
                   {isActive(m) && <span className="cal-rec-dot" />}
-                  {m.title || m.meetUrl.replace('https://', '')}
+                  {m.title || m.meetUrl.replace('https://', '') || `${t('botJob')} ${m.jobId.slice(0, 8)}…`}
                 </strong>
                 <span className={m.status === 'error' && !m.imported ? 'cal-job-err' : 'muted'} title={m.message || undefined}>
                   {botMessage(m).text}
@@ -819,6 +837,22 @@ function BotPanel({ send, busy }: { send: (url: string, title: string) => Promis
           ))}
         </ul>
       )}
+      <details className="cal-recover">
+        <summary>{t('botRecoverTitle')}</summary>
+        <p className="muted small">{t('botRecoverHint')}</p>
+        <form
+          className="cal-paste"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void recover();
+          }}
+        >
+          <input className="input" value={jobInput} onChange={(e) => setJobInput(e.target.value)} placeholder={t('botJobPh')} aria-label={t('botJobPh')} spellCheck={false} autoCapitalize="off" data-testid="bot-recover-input" />
+          <button className="btn btn-sm" disabled={!jobInput.trim() || refreshing === 'recover'} data-testid="bot-recover">
+            <IcRefresh size={14} className={refreshing === 'recover' ? 'spin-slow' : undefined} /> {t('botRefresh')}
+          </button>
+        </form>
+      </details>
     </section>
   );
 }

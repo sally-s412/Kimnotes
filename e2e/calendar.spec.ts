@@ -232,4 +232,35 @@ test.describe('calendar', () => {
     await expect(doc).toContainText('Lịch họp thứ Sáu');
     await expect(doc).toContainText('0:02 · An: Thứ Sáu mình họp lại nhé.');
   });
+
+  test('a meeting missing from the list can be brought back by its job id', async ({ page }) => {
+    const id = 'fcf9003f18b6437ba347163ecad3ef5c';
+    const asked: unknown[] = [];
+    let listed = false;
+    const row = { jobId: id, eventId: null, title: '', meetUrl: '', startsAt: null, createdAt: Date.now(), status: 'error', message: 'summarizing_failed: RuntimeError', ready: false, imported: false, elapsedSec: null, participants: [] };
+    await page.route('**/api/calendar?op=*', (route) => {
+      const op = new URL(route.request().url()).searchParams.get('op');
+      if (op === 'status') return route.fulfill({ json: { calendar: true, bot: true, connected: true, googleEmail: null } });
+      if (op === 'events') return route.fulfill({ json: { events: [] } });
+      if (op === 'bot-health') return route.fulfill({ json: { ok: true } });
+      if (op === 'bot-list') return route.fulfill({ json: { meetings: listed ? [row] : [] } });
+      if (op === 'bot-recover') {
+        asked.push(route.request().postDataJSON());
+        listed = true;
+        return route.fulfill({ json: { meeting: row } });
+      }
+      return route.fulfill({ status: 404, json: { code: 'unknown_op' } });
+    });
+    await signIn(page);
+    await page.goto('/#/calendar');
+    await expect(page.getByText('Chưa gửi bot vào cuộc họp nào.')).toBeVisible();
+    await page.getByText('Lấy lại kết quả theo mã cuộc họp').click();
+    await page.getByTestId('bot-recover-input').fill(id);
+    await page.getByTestId('bot-recover').click();
+    const job = page.getByTestId('bot-job');
+    await expect(job).toContainText('Cuộc họp fcf9003f…');
+    await expect(job).toContainText('Máy chủ bot lỗi ở bước tóm tắt (Groq)');
+    await expect(job.getByTestId('bot-refresh')).toBeVisible();
+    expect(asked).toEqual([{ jobId: id }]);
+  });
 });

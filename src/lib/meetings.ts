@@ -116,6 +116,14 @@ export async function refreshBotResult(jobId: string): Promise<Meeting> {
   else if (isActive(meeting)) startMeetPolling();
   return meeting;
 }
+/** Bring back a meeting by its job id (never rejoins), then file its minutes if they are ready. */
+export async function recoverBotJob(jobId: string): Promise<Meeting> {
+  const { meeting } = await call<{ meeting: Meeting }>('bot-recover', { body: { jobId } });
+  useMeet.setState((s) => ({ meetings: [meeting, ...s.meetings.filter((m) => m.jobId !== meeting.jobId)] }));
+  if (meeting.ready) await refreshMeetings();
+  else if (isActive(meeting)) startMeetPolling();
+  return meeting;
+}
 export async function dismissMeeting(jobId: string) {
   await call('bot-dismiss', { body: { jobId } });
   useMeet.setState((s) => ({ meetings: s.meetings.filter((m) => m.jobId !== jobId) }));

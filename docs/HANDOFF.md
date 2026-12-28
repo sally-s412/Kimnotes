@@ -362,3 +362,6 @@ Mục Lịch chỉ hiện khi máy chủ đã cấu hình ít nhất một trong
   - App gọi `POST /api/calendar?op=bot-refresh` với `{jobId}`. Máy chủ kiểm tra job thuộc tài khoản đang đăng nhập, rồi gọi lại `GET {ADOLF_WORKER_URL}/api/meet-bot/status/{job_id}` với Bearer token. Job id giữ nguyên và không bao giờ gọi `join` lại.
   - Nếu worker trả `done`: kết quả (`transcript`, `summary`, `key_points`) thay cho lỗi đã lưu, và biên bản đầy đủ được tạo đúng một lần. Kể cả khi trước đó đã lưu một biên bản thiếu, biên bản đầy đủ vẫn được tạo thêm.
   - Nếu vẫn `error`: hiện thông báo mới và nút vẫn bấm lại được. Worker không phản hồi thì báo lỗi, giữ nguyên trạng thái cũ.
+- **Lấy lại theo mã job** (1.6.3): nút ✕ ở danh sách bot giờ chỉ *ẩn* cuộc họp (cột `hidden`), không xóa bản ghi.
+  - Bảng bot có mục "Lấy lại kết quả theo mã cuộc họp" → `POST bot-recover {jobId}`. Mã đã thuộc tài khoản mình: hiện lại và đọc lại trạng thái. Mã của tài khoản khác: trả 404, không tiết lộ gì.
+  - Mã chưa từng lưu (ví dụ cuộc họp bị xóa ở bản cũ): chỉ nhận mã 32 ký tự hex (không đoán được), và worker phải biết job đó. Khi đó job được gán cho người nhập. Không bao giờ gọi `join` lại.
