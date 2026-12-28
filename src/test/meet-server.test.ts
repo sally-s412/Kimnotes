@@ -221,4 +221,25 @@ describe('calendar + meeting bot server', () => {
     expect((await c.call('GET', 'bot-health')).body).toEqual({ ok: true });
     expect((await new Client().call('GET', 'bot-health')).status).toBe(401);
   });
+
+  it('a job that failed while summarising still hands over its transcript once', async () => {
+    const c = await new Client().signup('bot5@kim.test');
+    const ids = ['5555555555', '6666666666'];
+    let i = 0;
+    const f = (async (u: RequestInfo | URL, init?: RequestInit) =>
+      String(u).endsWith('/join') ? new Response(JSON.stringify({ status: 'ok', job_id: ids[i++] })) : fakeFetch(u, init)) as typeof fetch;
+    const e = { ...env, fetch: f };
+    await c.call('POST', 'bot-join', { meetUrl: 'https://meet.google.com/abc-defg-hij', consent: true }, '', e);
+    await c.call('POST', 'bot-join', { meetUrl: 'https://meet.google.com/abc-defg-hij', consent: true }, '', e);
+    const partial = { participants: ['An'], transcript: [{ start: 1, end: 2, t: 1, speaker: 'An', text: 'Chào' }], summary: '', key_points: [] };
+    workerStatus['5555555555'] = { status: 'error', message: 'summarizing_failed: RuntimeError', result: partial };
+    workerStatus['6666666666'] = { status: 'error', message: 'recording_failed: RuntimeError' };
+    const list = (await c.call('GET', 'bot-list', undefined, '', e)).body.meetings as { jobId: string; status: string; ready: boolean }[];
+    expect(list.find((m) => m.jobId === '5555555555')).toMatchObject({ status: 'error', ready: true });
+    expect(list.find((m) => m.jobId === '6666666666')).toMatchObject({ status: 'error', ready: false });
+    expect((await c.call('POST', 'bot-claim', { jobId: '6666666666' })).status).toBe(409);
+    const claim = await c.call('POST', 'bot-claim', { jobId: '5555555555' });
+    expect(claim.body.result).toEqual(partial);
+    expect((await c.call('POST', 'bot-claim', { jobId: '5555555555' })).status).toBe(409);
+  });
 });

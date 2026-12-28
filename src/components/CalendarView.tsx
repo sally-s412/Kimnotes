@@ -18,6 +18,7 @@ import {
   refreshMeetings,
   sendBot,
   botHealth,
+  botMessage,
   clock,
   startMeetPolling,
   stopBot,
@@ -773,8 +774,8 @@ function BotPanel({ send, busy }: { send: (url: string, title: string) => Promis
                   {isActive(m) && <span className="cal-rec-dot" />}
                   {m.title || m.meetUrl.replace('https://', '')}
                 </strong>
-                <span className="muted">
-                  {m.imported ? t('botDone') : m.status === 'gone' ? t('botGone') : m.message || t('botWorking')}
+                <span className={m.status === 'error' && !m.imported ? 'cal-job-err' : 'muted'} title={m.message || undefined}>
+                  {botMessage(m).text}
                   {isActive(m) && m.elapsedSec != null && <> · <span className="tabnum">{clock(m.elapsedSec)}</span></>}
                 </span>
                 {isActive(m) && !!m.participants?.length && (
