@@ -54,7 +54,11 @@ export const MEET_SCHEMA = [
   // live progress from the worker's status endpoint (added in 1.6; older rows get defaults)
   `alter table kim_meetings add column if not exists elapsed_sec integer`,
   `alter table kim_meetings add column if not exists participants jsonb`,
+  // "remove from list" only hides: the row keeps proving which account owns the job
+  `alter table kim_meetings add column if not exists hidden boolean not null default false`,
 ];
+/** Ids this long are random (uuid hex) and can't be guessed: knowing one is enough to recover a job nobody owns yet. */
+const RECOVERABLE_RE = /^[a-f0-9]{32}$/i;
 /** job ids go into worker URL paths: accept only plain ids */
 const JOB_RE = /^[A-Za-z0-9_-]{1,100}$/;
 /** HTTP status from the worker → the code the app shows */
@@ -294,7 +298,7 @@ export async function handleMeet(req: Request, db: Db, env: MeetEnv): Promise<Re
 
       case 'GET bot-list': {
         const u = needUser();
-        const rows = await db.query<MeetingRow>(`select * from kim_meetings where user_id = $1 and created_at > $2 order by created_at desc limit 50`, [u.id, now - 30 * 86400_000]);
+        const rows = await db.query<MeetingRow>(`select * from kim_meetings where user_id = $1 and not hidden and created_at > $2 order by created_at desc limit 50`, [u.id, now - 30 * 86400_000]);
         if (env.worker) {
           for (const r of rows.filter((x) => !FINAL.has(x.status))) await refreshJob(db, f, env.worker, r, now);
         }
@@ -340,8 +344,39 @@ export async function handleMeet(req: Request, db: Db, env: MeetEnv): Promise<Re
       case 'POST bot-dismiss': {
         const u = needUser();
         const row = await ownRow(db, u, req);
-        await db.query(`delete from kim_meetings where job_id = $1`, [row.job_id]);
+        await db.query(`update kim_meetings set hidden = true, updated_at = $2 where job_id = $1`, [row.job_id, now]);
         return json(200, { ok: true });
+      }
+
+      case 'POST bot-recover': {
+        // bring back a job by its id (removed from the list, or sent before it was tracked);
+        // the meeting is never rejoined: only its status is read again
+        const w = worker();
+        const u = needUser();
+        const b = (await req.json().catch(() => ({}))) as { jobId?: unknown };
+        const id = String(b.jobId ?? '').trim();
+        if (!JOB_RE.test(id)) throw new HttpError(400, 'bad_job_id');
+        let row = (await db.query<MeetingRow>(`select * from kim_meetings where job_id = $1`, [id]))[0];
+        if (row && row.user_id !== u.id) throw new HttpError(404, 'not_found'); // another account's job: say nothing
+        if (!row) {
+          if (!RECOVERABLE_RE.test(id)) throw new HttpError(404, 'not_found');
+          row = { job_id: id, user_id: u.id, event_id: null, title: '', meet_url: '', starts_at: null, status: 'error', message: '', result: null, imported: false, created_at: now, updated_at: now };
+          const probe = await callWorker(f, w, 'GET', `/api/meet-bot/status/${encodeURIComponent(id)}`);
+          if (probe.status === 404) throw new HttpError(404, 'not_found');
+          if (!probe.ok) throw workerError(probe.status);
+          const st = (await probe.json().catch(() => ({}))) as { result?: { title?: unknown } };
+          row.title = typeof st.result?.title === 'string' ? st.result.title.slice(0, 200) : '';
+          const ins = await db.query<MeetingRow>(
+            `insert into kim_meetings (job_id, user_id, title, meet_url, status, message, created_at, updated_at) values ($1,$2,$3,'','error','',$4,$4) on conflict (job_id) do nothing returning *`,
+            [id, u.id, row.title, now],
+          );
+          if (!ins[0]) throw new HttpError(404, 'not_found');
+          row = ins[0];
+        } else {
+          await db.query(`update kim_meetings set hidden = false where job_id = $1`, [id]);
+        }
+        await pullStatus(db, f, w, row, now, { reopen: true });
+        return json(200, { meeting: publicRow(row) });
       }
 
       default:

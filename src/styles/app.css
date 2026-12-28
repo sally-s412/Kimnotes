@@ -2011,3 +2011,7 @@ button {
 .cal-job-err { color: var(--danger); font-size: 13px; }
 .cal-job-acts { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .cal-job-acts .btn { gap: 6px; }
+.cal-recover { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.cal-recover summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.cal-recover .cal-paste { margin-top: 8px; }
+.cal-recover .btn { gap: 6px; }

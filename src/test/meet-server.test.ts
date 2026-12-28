@@ -294,4 +294,34 @@ describe('calendar + meeting bot server', () => {
     expect((await c.call('POST', 'bot-refresh', { jobId: id }, '', e)).body.meeting).toMatchObject({ status: 'done', ready: true, imported: false });
     expect((await c.call('POST', 'bot-claim', { jobId: id })).body.result.summary).toBe('Đủ');
   });
+
+  it('recovers a job by id: hidden rows come back, unknown long ids are adopted, other accounts are refused', async () => {
+    const a = await new Client().signup('rec1@kim.test');
+    const b = await new Client().signup('rec2@kim.test');
+    const id = 'aaaa9003f18b6437ba347163ecad3ef5';
+    const result = { title: 'Họp nhóm', transcript: [{ start: 2.4, t: 2, speaker: 'An', text: 'Chào' }], summary: 'Tóm tắt', key_points: ['Ý'] };
+
+    // never tracked (e.g. removed before soft-delete existed): adopted by whoever has the id
+    calls.length = 0;
+    workerStatus[id] = { status: 'done', result };
+    const r = await a.call('POST', 'bot-recover', { jobId: ` ${id} ` });
+    expect(r.body.meeting).toMatchObject({ jobId: id, title: 'Họp nhóm', status: 'done', ready: true });
+    expect(calls.some((x) => x.url.includes('/join'))).toBe(false);
+    // now owned: the other account can't take, see or refresh it
+    expect((await b.call('POST', 'bot-recover', { jobId: id })).status).toBe(404);
+    expect((await b.call('POST', 'bot-refresh', { jobId: id })).status).toBe(404);
+    expect((await a.call('POST', 'bot-claim', { jobId: id })).body.result).toEqual(result);
+
+    // "remove from list" hides; recovering brings the same row back
+    await a.call('POST', 'bot-dismiss', { jobId: id });
+    expect((await a.call('GET', 'bot-list')).body.meetings.find((m: { jobId: string }) => m.jobId === id)).toBeUndefined();
+    expect((await b.call('POST', 'bot-recover', { jobId: id })).status).toBe(404);
+    expect((await a.call('POST', 'bot-recover', { jobId: id })).body.meeting).toMatchObject({ jobId: id, imported: true });
+    expect((await a.call('GET', 'bot-list')).body.meetings.find((m: { jobId: string }) => m.jobId === id)).toBeTruthy();
+
+    // short (guessable) unknown ids and ids the worker doesn't know are refused
+    expect((await a.call('POST', 'bot-recover', { jobId: '1234567890' })).status).toBe(404);
+    expect((await a.call('POST', 'bot-recover', { jobId: 'bbbb9003f18b6437ba347163ecad3ef5' })).status).toBe(404);
+    expect((await a.call('POST', 'bot-recover', { jobId: '../x' })).body.code).toBe('bad_job_id');
+  });
 });
