@@ -19,6 +19,7 @@ import {
   sendBot,
   botHealth,
   botMessage,
+  refreshBotResult,
   clock,
   startMeetPolling,
   stopBot,
@@ -59,6 +60,7 @@ function botErrorKey(e: unknown): Key {
   if (code === 'bot_no_space') return 'botErrNoSpace';
   if (code === 'bot_auth') return 'botErrAuth';
   if (code === 'bot_bad_input') return 'botErrInput';
+  if (code === 'bot_not_failed') return 'botErrNotFailed';
   return 'botErr';
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -223,7 +225,8 @@ export function CalendarView() {
   const rail = (
     <aside className="cal-rail" aria-label={t('calendar')}>
       {showCalendar && <MiniMonth anchor={anchor} range={range} fmt={fmt} onPick={(d) => setAnchor(d)} />}
-      {panel}
+      {/* without a connected calendar the panel sits in the main column instead (shown once) */}
+      {showCalendar && panel}
       {showCalendar && (
         <p className="cal-foot muted">
           {meet.googleEmail ? t('calConnectedAs', { email: meet.googleEmail }) : ''}{' '}
@@ -732,6 +735,20 @@ function BotPanel({ send, busy }: { send: (url: string, title: string) => Promis
   const t = useT();
   const meetings = useMeet((m) => m.meetings);
   const [paste, setPaste] = useState('');
+  const [refreshing, setRefreshing] = useState<string | null>(null);
+  const refresh = async (jobId: string) => {
+    setRefreshing(jobId);
+    try {
+      const m = await refreshBotResult(jobId);
+      if (m.status === 'done') toast(t('botRefreshDone'), 'success');
+      else if (isActive(m)) toast(t('botWorking'), 'info');
+      else toast(botMessage(m).text, 'error');
+    } catch (e) {
+      toast(t(botErrorKey(e)), 'error');
+    } finally {
+      setRefreshing(null);
+    }
+  };
   const [up, setUp] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
@@ -787,9 +804,16 @@ function BotPanel({ send, busy }: { send: (url: string, title: string) => Promis
                   <IcStop size={14} /> {t('botStop')}
                 </button>
               ) : (
-                <button className="icon-btn sm" aria-label={t('botDismiss')} title={t('botDismiss')} onClick={() => void dismissMeeting(m.jobId).catch(() => {})}>
-                  <IcClose size={16} />
-                </button>
+                <span className="cal-job-acts">
+                  {(m.status === 'error' || m.status === 'gone') && (
+                    <button className="btn btn-sm" disabled={refreshing === m.jobId} aria-busy={refreshing === m.jobId} onClick={() => void refresh(m.jobId)} data-testid="bot-refresh">
+                      <IcRefresh size={14} className={refreshing === m.jobId ? 'spin-slow' : undefined} /> {t('botRefresh')}
+                    </button>
+                  )}
+                  <button className="icon-btn sm" aria-label={t('botDismiss')} title={t('botDismiss')} onClick={() => void dismissMeeting(m.jobId).catch(() => {})}>
+                    <IcClose size={16} />
+                  </button>
+                </span>
               )}
             </li>
           ))}

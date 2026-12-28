@@ -242,4 +242,56 @@ describe('calendar + meeting bot server', () => {
     expect(claim.body.result).toEqual(partial);
     expect((await c.call('POST', 'bot-claim', { jobId: '5555555555' })).status).toBe(409);
   });
+
+  it('refreshes a failed job from the worker with the same job id, never rejoining', async () => {
+    const c = await new Client().signup('bot6@kim.test');
+    const other = await new Client().signup('bot7@kim.test');
+    const id = 'fcf9003f18b6437ba347163ecad3ef5c';
+    const f = (async (u: RequestInfo | URL, init?: RequestInit) =>
+      String(u).endsWith('/join') ? new Response(JSON.stringify({ status: 'ok', job_id: id })) : fakeFetch(u, init)) as typeof fetch;
+    const e = { ...env, fetch: f };
+    await c.call('POST', 'bot-join', { meetUrl: 'https://meet.google.com/abc-defg-hij', title: 'Họp nhóm', consent: true }, '', e);
+    workerStatus[id] = { status: 'error', message: 'summarizing_failed: RuntimeError' };
+    expect((await c.call('GET', 'bot-list', undefined, '', e)).body.meetings[0]).toMatchObject({ jobId: id, status: 'error', ready: false });
+
+    // not failed yet / someone else's job: refused
+    expect((await other.call('POST', 'bot-refresh', { jobId: id }, '', e)).status).toBe(404);
+
+    // still failing: the new message is shown, and it can be refreshed again
+    calls.length = 0;
+    workerStatus[id] = { status: 'error', message: 'summarizing_failed: rate limit' };
+    let r = await c.call('POST', 'bot-refresh', { jobId: id }, '', e);
+    expect(r.body.meeting).toMatchObject({ status: 'error', message: 'summarizing_failed: rate limit', ready: false });
+    expect(calls.map((x) => x.url)).toEqual([`https://worker.test/kimnotes/api/meet-bot/status/${id}`]);
+    expect((calls[0].init?.headers as Record<string, string>).authorization).toBe('Bearer wtoken');
+
+    // the worker can't be reached: a clear error, the cached state stays
+    const down = { ...env, fetch: (async () => new Response('{"detail":"x"}', { status: 500 })) as unknown as typeof fetch };
+    expect((await c.call('POST', 'bot-refresh', { jobId: id }, '', down)).body.code).toBe('bot_error');
+
+    // done: the cached error is replaced by the result, handed over once
+    const result = { title: 'Họp nhóm', duration_sec: 60, participants: ['An', 'Bình'], transcript: [{ start: 2.4, end: 5.1, t: 2, speaker: 'An', text: 'Thứ Sáu mình họp lại nhé.' }], summary: 'An đề xuất họp lại vào thứ Sáu.', key_points: ['Lịch họp thứ Sáu'] };
+    calls.length = 0;
+    workerStatus[id] = { status: 'done', message: 'Hoàn tất', result };
+    r = await c.call('POST', 'bot-refresh', { jobId: id }, '', e);
+    expect(r.body.meeting).toMatchObject({ jobId: id, status: 'done', ready: true });
+    expect(calls.some((x) => x.url.includes('/join'))).toBe(false);
+    expect((await c.call('POST', 'bot-claim', { jobId: id })).body.result).toEqual(result);
+    expect((await c.call('POST', 'bot-refresh', { jobId: id }, '', e)).body.code).toBe('bot_not_failed');
+  });
+
+  it('after partial minutes were saved, a later full result is handed over again', async () => {
+    const c = await new Client().signup('bot8@kim.test');
+    const id = '7777777777';
+    const f = (async (u: RequestInfo | URL, init?: RequestInit) =>
+      String(u).endsWith('/join') ? new Response(JSON.stringify({ status: 'ok', job_id: id })) : fakeFetch(u, init)) as typeof fetch;
+    const e = { ...env, fetch: f };
+    await c.call('POST', 'bot-join', { meetUrl: 'https://meet.google.com/abc-defg-hij', consent: true }, '', e);
+    workerStatus[id] = { status: 'error', message: 'summarizing_failed', result: { transcript: [{ start: 0, text: 'a' }] } };
+    await c.call('GET', 'bot-list', undefined, '', e);
+    expect((await c.call('POST', 'bot-claim', { jobId: id })).status).toBe(200);
+    workerStatus[id] = { status: 'done', result: { transcript: [{ start: 0, text: 'a' }], summary: 'Đủ' } };
+    expect((await c.call('POST', 'bot-refresh', { jobId: id }, '', e)).body.meeting).toMatchObject({ status: 'done', ready: true, imported: false });
+    expect((await c.call('POST', 'bot-claim', { jobId: id })).body.result.summary).toBe('Đủ');
+  });
 });

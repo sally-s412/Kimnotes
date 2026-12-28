@@ -358,3 +358,7 @@ Mục Lịch chỉ hiện khi máy chủ đã cấu hình ít nhất một trong
 - Khi có cuộc họp đang chạy và app đang mở, app hỏi trạng thái mỗi 5 giây; khi app ở nền thì 60 giây. Thời gian đã ghi (dạng m:ss) và danh sách người trong phòng hiện trực tiếp.
 - **Biên bản**: tóm tắt, ý chính (dạng việc cần làm), người tham gia, bản chép lời. Mỗi dòng có dạng `m:ss · Người nói: lời nói`, tính từ `start` (giây).
 - Bảng `kim_meetings` có thêm hai cột `elapsed_sec` và `participants`, được thêm tự động bằng `alter table … add column if not exists`.
+- **Làm mới kết quả** (1.6.2): cuộc họp ở trạng thái lỗi (`error`) hoặc bị worker quên (`gone`) có nút "Làm mới kết quả".
+  - App gọi `POST /api/calendar?op=bot-refresh` với `{jobId}`. Máy chủ kiểm tra job thuộc tài khoản đang đăng nhập, rồi gọi lại `GET {ADOLF_WORKER_URL}/api/meet-bot/status/{job_id}` với Bearer token. Job id giữ nguyên và không bao giờ gọi `join` lại.
+  - Nếu worker trả `done`: kết quả (`transcript`, `summary`, `key_points`) thay cho lỗi đã lưu, và biên bản đầy đủ được tạo đúng một lần. Kể cả khi trước đó đã lưu một biên bản thiếu, biên bản đầy đủ vẫn được tạo thêm.
+  - Nếu vẫn `error`: hiện thông báo mới và nút vẫn bấm lại được. Worker không phản hồi thì báo lỗi, giữ nguyên trạng thái cũ.
