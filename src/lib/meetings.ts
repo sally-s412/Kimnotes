@@ -32,13 +32,18 @@ export interface Meeting {
   message: string;
   ready: boolean;
   imported: boolean;
+  /** seconds since the bot joined, from the worker (null until it reports) */
+  elapsedSec?: number | null;
+  /** names the bot has seen in the meeting so far */
+  participants?: string[];
   createdAt: number;
 }
 export interface MeetingResult {
   title?: string;
   duration_sec?: number;
   participants?: string[];
-  transcript?: { t?: string; start?: number; speaker?: string; text?: string }[];
+  /** times in seconds; `t` is the whole second of `start` */
+  transcript?: { t?: number | string; start?: number; end?: number; speaker?: string; text?: string }[];
   summary?: string;
   key_points?: string[];
 }
@@ -90,8 +95,9 @@ export async function disconnectGoogle() {
 }
 export const listEvents = (from: number, to: number) => call<{ events: CalEvent[] }>('events', { qs: `&from=${from}&to=${to}` }).then((r) => r.events);
 
-export async function sendBot(meetUrl: string, title: string, ev?: CalEvent) {
-  await call('bot-join', { body: { meetUrl, title, eventId: ev?.id, startsAt: ev?.start } });
+/** `consent`: the person confirmed everyone agreed to recording, indefinite storage and the transcript going to Groq. */
+export async function sendBot(meetUrl: string, title: string, ev: CalEvent | undefined, consent: true) {
+  await call('bot-join', { body: { meetUrl, title, eventId: ev?.id, startsAt: ev?.start, consent } });
   await refreshMeetings();
   startMeetPolling();
 }
@@ -105,6 +111,22 @@ export async function dismissMeeting(jobId: string) {
 }
 
 export const isActive = (m: Meeting) => !['done', 'error', 'gone'].includes(m.status);
+
+/** Whether the bot server answers /health (null: could not tell). */
+export async function botHealth(): Promise<boolean | null> {
+  try {
+    return (await call<{ ok: boolean }>('bot-health')).ok;
+  } catch {
+    return null;
+  }
+}
+
+/** 75 → "1:15", 3725 → "1:02:05" */
+export function clock(sec: number) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+}
 
 let importing = false;
 export async function refreshMeetings() {
@@ -143,7 +165,8 @@ export function startMeetPolling() {
       // keep trying through network blips; stop when signed out or the feature is off
       again = !(e instanceof MeetError) || (e.status >= 500 && e.status !== 503);
     }
-    if (again) timer = setTimeout(() => void tick(), document.hidden ? 60_000 : 15_000);
+    // the worker is polled every 5 s while a meeting runs and the app is in front
+    if (again) timer = setTimeout(() => void tick(), document.hidden ? 60_000 : 5_000);
   };
   timer = setTimeout(() => void tick(), 1500);
 }
@@ -190,7 +213,8 @@ export function minutesBlocks(m: Pick<Meeting, 'title' | 'meetUrl' | 'startsAt' 
     b.push(newBlock('divider'));
     b.push(newBlock('h2', { html: esc(t('meetTranscript')) }));
     for (const s of r.transcript) {
-      const time = s.t ?? (typeof s.start === 'number' ? `${String(Math.floor(s.start / 60)).padStart(2, '0')}:${String(Math.floor(s.start % 60)).padStart(2, '0')}` : '');
+      const sec = typeof s.start === 'number' ? s.start : typeof s.t === 'number' ? s.t : Number.NaN;
+      const time = Number.isFinite(sec) ? clock(sec) : typeof s.t === 'string' ? s.t : '';
       b.push(newBlock('p', { html: `<b>${esc([time, s.speaker].filter(Boolean).join(' · '))}</b>${time || s.speaker ? ': ' : ''}${esc(s.text ?? '')}` }));
     }
   }

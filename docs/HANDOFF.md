@@ -337,3 +337,24 @@ Mục Lịch chỉ hiện khi máy chủ đã cấu hình ít nhất một trong
 - Chưa có bộ soạn Markdown có tô màu cú pháp; phần nguồn là textarea.
 - Bấm vào checkbox trong bản xem trước Markdown chưa sửa được nguồn (bản xem trước chỉ để đọc, đúng theo brief).
 - Xung đột trên Markdown sinh ra bản sao nguyên văn, chưa gộp từng dòng.
+
+## 13. Bot ghi âm: nối API worker mới (1.6.1)
+- Biến môi trường trên Vercel: `ADOLF_WORKER_URL` là địa chỉ gốc, có thể kèm tiền tố như `…/kimnotes`. `ADOLF_WORKER_TOKEN` được gửi dạng `Authorization: Bearer …` từ máy chủ Vercel, trình duyệt không bao giờ thấy token.
+- Các đường dẫn đã nối:
+  - `GET /health` (không gửi token): hiện chấm "Máy chủ bot sẵn sàng / không phản hồi" trong bảng bot.
+  - `POST /api/meet-bot/join` với body `{meet_url, title?, recording_consent: true}`. `title` trống thì không gửi.
+  - `GET /api/meet-bot/status/{job_id}`: lưu `status`, `message`, `elapsed_sec`, `participants`; khi `done` thì lưu `result`.
+  - `POST /api/meet-bot/stop/{job_id}`.
+- **Đồng ý ghi âm**: app chỉ gửi `recording_consent: true` sau khi người dùng bấm "Mọi người đã đồng ý · Gửi bot". Hộp thoại nêu đủ ba điều: được ghi âm; dữ liệu lưu trên máy chủ bot không thời hạn; bản chép lời kèm tên người nói được gửi sang Groq. Máy chủ từ chối yêu cầu thiếu `consent: true` (`consent_required`).
+- **Quyền truy cập từng job**: token của worker dùng chung cho mọi cuộc họp. Vì vậy mỗi `job_id` được lưu vào bảng `kim_meetings` cùng chủ tài khoản. Xem, dừng, nhận biên bản và xóa đều kiểm tra `user_id`; tài khoản khác nhận 404/409. Chỉ một thiết bị nhận được biên bản.
+- `job_id` lạ (có ký tự ngoài `A-Z a-z 0-9 _ -`) bị từ chối, không ghép vào đường dẫn.
+- Mã lỗi worker → thông báo trong app:
+  - 409 → đang bận
+  - 503 → hết dung lượng
+  - 401 → sai token
+  - 400/422 → yêu cầu không hợp lệ
+  - 404 khi xem trạng thái → "Máy chủ bot không còn giữ cuộc họp này"
+  - Nội dung `detail` chỉ ghi vào log máy chủ.
+- Khi có cuộc họp đang chạy và app đang mở, app hỏi trạng thái mỗi 5 giây; khi app ở nền thì 60 giây. Thời gian đã ghi (dạng m:ss) và danh sách người trong phòng hiện trực tiếp.
+- **Biên bản**: tóm tắt, ý chính (dạng việc cần làm), người tham gia, bản chép lời. Mỗi dòng có dạng `m:ss · Người nói: lời nói`, tính từ `start` (giây).
+- Bảng `kim_meetings` có thêm hai cột `elapsed_sec` và `participants`, được thêm tự động bằng `alter table … add column if not exists`.

@@ -10,6 +10,7 @@ let clock = 1_700_000_000_000;
 const calls: { url: string; init?: RequestInit }[] = [];
 let googleEvents: unknown[] = [];
 let workerStatus: Record<string, unknown> = {};
+let workerJoin: { status: number; body: unknown } | null = null;
 
 const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
@@ -26,16 +27,17 @@ const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.startsWith('https://oauth2.googleapis.com/revoke')) return j({});
   if (url.startsWith('https://www.googleapis.com/calendar/v3/')) return j({ items: googleEvents });
-  if (url === 'https://worker.test/api/meet-bot/join') return j({ status: 'ok', job_id: 'abcdef0123' });
-  const st = url.match(/^https:\/\/worker\.test\/api\/meet-bot\/status\/(\w+)$/);
+  if (url === 'https://worker.test/kimnotes/health') return init?.headers ? j({ detail: 'no auth on health' }, 400) : j({ status: 'ok' });
+  if (url === 'https://worker.test/kimnotes/api/meet-bot/join') return workerJoin ? j(workerJoin.body, workerJoin.status) : j({ status: 'ok', job_id: 'abcdef0123' });
+  const st = url.match(/^https:\/\/worker\.test\/kimnotes\/api\/meet-bot\/status\/(\w+)$/);
   if (st) return workerStatus[st[1]] ? j(workerStatus[st[1]]) : j({ detail: 'nf' }, 404);
-  if (url.startsWith('https://worker.test/api/meet-bot/stop/')) return j({ status: 'ok' });
+  if (url.startsWith('https://worker.test/kimnotes/api/meet-bot/stop/')) return j({ status: 'ok' });
   return j({}, 404);
 }) as typeof fetch;
 
 const env: MeetEnv = {
   google: { clientId: 'cid', clientSecret: 'csecret' },
-  worker: { url: 'https://worker.test/', token: 'wtoken' },
+  worker: { url: 'https://worker.test/kimnotes/', token: 'wtoken' },
   fetch: fakeFetch,
   now: () => clock,
 };
@@ -146,21 +148,24 @@ describe('calendar + meeting bot server', () => {
     expect((await c.call('POST', 'bot-join', { meetUrl: 'https://zoom.us/j/1' })).body.code).toBe('bad_meet_url');
 
     calls.length = 0;
-    const j = await c.call('POST', 'bot-join', { meetUrl: 'Link: https://meet.google.com/abc-defg-hij', title: 'Họp sprint', eventId: 'e1' });
+    const j = await c.call('POST', 'bot-join', { meetUrl: 'Link: https://meet.google.com/abc-defg-hij', title: 'Họp sprint', eventId: 'e1', consent: true });
     expect(j.body).toEqual({ jobId: 'abcdef0123' });
     const join = calls.find((x) => x.url.endsWith('/join'))!;
-    expect(join.url).toBe('https://worker.test/api/meet-bot/join');
+    expect(join.url).toBe('https://worker.test/kimnotes/api/meet-bot/join');
     expect((join.init?.headers as Record<string, string>).authorization).toBe('Bearer wtoken');
-    expect(JSON.parse(String(join.init?.body))).toEqual({ meet_url: 'https://meet.google.com/abc-defg-hij', title: 'Họp sprint' });
+    expect(JSON.parse(String(join.init?.body))).toEqual({ meet_url: 'https://meet.google.com/abc-defg-hij', title: 'Họp sprint', recording_consent: true });
 
-    workerStatus.abcdef0123 = { status: 'recording', message: 'Đang ghi âm' };
+    workerStatus.abcdef0123 = { status: 'recording', message: 'Đang ghi âm', elapsed_sec: 42.4, participants: ['An', 'Bình', 7] };
     let list = await c.call('GET', 'bot-list');
-    expect(list.body.meetings[0]).toMatchObject({ jobId: 'abcdef0123', status: 'recording', ready: false, eventId: 'e1' });
+    expect(list.body.meetings[0]).toMatchObject({ jobId: 'abcdef0123', status: 'recording', ready: false, eventId: 'e1', elapsedSec: 42, participants: ['An', 'Bình'] });
+    const st = calls.find((x) => x.url.includes('/status/'))!;
+    expect(st.url).toBe('https://worker.test/kimnotes/api/meet-bot/status/abcdef0123');
+    expect((st.init?.headers as Record<string, string>).authorization).toBe('Bearer wtoken');
     expect((await other.call('GET', 'bot-list')).body.meetings).toEqual([]);
     expect((await other.call('POST', 'bot-stop', { jobId: 'abcdef0123' })).status).toBe(404);
     expect((await c.call('POST', 'bot-claim', { jobId: 'abcdef0123' })).status).toBe(409);
 
-    const result = { title: 'Họp sprint', duration_sec: 600, participants: ['An'], transcript: [{ start: 0, end: 2, t: '00:00', speaker: 'Người 1', text: 'Xin chào' }], summary: 'Tóm tắt', key_points: ['Chốt ngày'] };
+    const result = { title: 'Họp sprint', duration_sec: 600, participants: ['An'], transcript: [{ start: 2.4, end: 5.1, t: 2, speaker: 'An', text: 'Xin chào' }], summary: 'Tóm tắt', key_points: ['Chốt ngày'] };
     workerStatus.abcdef0123 = { status: 'done', message: 'Xong', result };
     list = await c.call('GET', 'bot-list');
     expect(list.body.meetings[0]).toMatchObject({ status: 'done', ready: true });
@@ -183,10 +188,37 @@ describe('calendar + meeting bot server', () => {
     const f = (async (u: RequestInfo | URL, init?: RequestInit) =>
       String(u).endsWith('/join') ? new Response(JSON.stringify({ job_id: ids[i++] })) : fakeFetch(u, init)) as typeof fetch;
     const e = { ...env, fetch: f };
-    for (let k = 0; k < 3; k++) expect((await c.call('POST', 'bot-join', { meetUrl: 'https://meet.google.com/abc-defg-hij' }, '', e)).status).toBe(200);
-    expect((await c.call('POST', 'bot-join', { meetUrl: 'https://meet.google.com/abc-defg-hij' }, '', e)).body.code).toBe('bot_too_many');
+    for (let k = 0; k < 3; k++) expect((await c.call('POST', 'bot-join', { meetUrl: 'https://meet.google.com/abc-defg-hij', consent: true }, '', e)).status).toBe(200);
+    expect((await c.call('POST', 'bot-join', { meetUrl: 'https://meet.google.com/abc-defg-hij', consent: true }, '', e)).body.code).toBe('bot_too_many');
     const list = await c.call('GET', 'bot-list', undefined, '', e);
     expect(list.body.meetings.map((m: { status: string }) => m.status)).toEqual(['gone', 'gone', 'gone']);
-    expect((await c.call('POST', 'bot-join', { meetUrl: 'https://meet.google.com/abc-defg-hij' }, '', e)).status).toBe(200);
+    expect((await c.call('POST', 'bot-join', { meetUrl: 'https://meet.google.com/abc-defg-hij', consent: true }, '', e)).status).toBe(200);
+  });
+
+  it('asks for consent, maps worker errors, never sends the token to /health', async () => {
+    const c = await new Client().signup('bot4@kim.test');
+    const url = 'https://meet.google.com/abc-defg-hij';
+    calls.length = 0;
+    expect((await c.call('POST', 'bot-join', { meetUrl: url })).body.code).toBe('consent_required');
+    expect((await c.call('POST', 'bot-join', { meetUrl: url, consent: 'yes' })).body.code).toBe('consent_required');
+    expect(calls.filter((x) => x.url.includes('/join'))).toHaveLength(0);
+
+    for (const [status, code] of [[409, 'bot_busy'], [503, 'bot_no_space'], [401, 'bot_auth'], [422, 'bot_bad_input'], [500, 'bot_error']] as const) {
+      workerJoin = { status, body: { detail: 'x' } };
+      expect((await c.call('POST', 'bot-join', { meetUrl: url, consent: true })).body.code).toBe(code);
+    }
+    // an odd job id is refused instead of being put into a URL path
+    workerJoin = { status: 200, body: { status: 'ok', job_id: '../../x' } };
+    expect((await c.call('POST', 'bot-join', { meetUrl: url, consent: true })).body.code).toBe('bot_error');
+    workerJoin = null;
+    expect((await c.call('GET', 'bot-list')).body.meetings).toEqual([]);
+
+    // no title: the field is left out
+    calls.length = 0;
+    await c.call('POST', 'bot-join', { meetUrl: url, consent: true });
+    expect(JSON.parse(String(calls.find((x) => x.url.endsWith('/join'))!.init?.body))).toEqual({ meet_url: url, recording_consent: true });
+
+    expect((await c.call('GET', 'bot-health')).body).toEqual({ ok: true });
+    expect((await new Client().call('GET', 'bot-health')).status).toBe(401);
   });
 });
