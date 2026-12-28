@@ -2009,3 +2009,5 @@ button {
 .cal-job-people { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabnum { font-variant-numeric: tabular-nums; }
 .cal-job-err { color: var(--danger); font-size: 13px; }
+.cal-job-acts { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.cal-job-acts .btn { gap: 6px; }

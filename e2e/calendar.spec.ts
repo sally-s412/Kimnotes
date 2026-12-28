@@ -175,4 +175,61 @@ test.describe('calendar', () => {
     await page.getByTestId('cal-pop').getByRole('button', { name: 'Tạo ghi chú họp' }).click();
     await expect(page.locator('.doc-body').first()).toContainText('Việc cần làm');
   });
+
+  test('failed meeting: "Làm mới kết quả" re-reads the same job, shows a new error, then files the minutes', async ({ page }) => {
+    const id = 'fcf9003f18b6437ba347163ecad3ef5c';
+    const st = { refreshes: [] as unknown[], joins: 0, worker: 'error' as 'error' | 'done', claimed: false };
+    const base = { jobId: id, eventId: null, title: 'Họp nhóm', meetUrl: 'https://meet.google.com/xrv-gpxq-avf', startsAt: null, createdAt: Date.now(), elapsedSec: 60, participants: [] };
+    const row = () =>
+      st.worker === 'done'
+        ? { ...base, status: 'done', message: 'Hoàn tất', ready: !st.claimed, imported: st.claimed }
+        : { ...base, status: 'error', message: st.refreshes.length ? 'summarizing_failed: rate limit' : 'summarizing_failed: RuntimeError', ready: false, imported: false };
+    await page.route('**/api/calendar?op=*', (route) => {
+      const op = new URL(route.request().url()).searchParams.get('op');
+      if (op === 'status') return route.fulfill({ json: { calendar: false, bot: true, connected: false, googleEmail: null } });
+      if (op === 'bot-health') return route.fulfill({ json: { ok: true } });
+      if (op === 'bot-list') return route.fulfill({ json: { meetings: [row()] } });
+      if (op === 'bot-join') return (st.joins++, route.fulfill({ json: { jobId: 'x' } }));
+      if (op === 'bot-refresh') {
+        st.refreshes.push(route.request().postDataJSON());
+        if (st.refreshes.length === 2) st.worker = 'done';
+        return route.fulfill({ json: { meeting: row() } });
+      }
+      if (op === 'bot-claim') {
+        st.claimed = true;
+        return route.fulfill({
+          json: {
+            meeting: { ...base, status: 'done', ready: false, imported: true, message: '' },
+            result: { title: 'Họp nhóm', duration_sec: 60, participants: ['An', 'Bình'], transcript: [{ start: 2.4, end: 5.1, t: 2, speaker: 'An', text: 'Thứ Sáu mình họp lại nhé.' }], summary: 'An đề xuất họp lại vào thứ Sáu.', key_points: ['Lịch họp thứ Sáu'] },
+          },
+        });
+      }
+      return route.fulfill({ status: 404, json: { code: 'unknown_op' } });
+    });
+    await signIn(page);
+    await page.goto('/#/calendar');
+    const job = page.getByTestId('bot-job');
+    await expect(job).toHaveCount(1);
+    await expect(job).toContainText('Máy chủ bot lỗi ở bước tóm tắt (Groq)');
+    await expect(job.locator('.cal-job-err')).toHaveAttribute('title', 'summarizing_failed: RuntimeError');
+
+    // first refresh: still failing → new message, button still there
+    await job.getByTestId('bot-refresh').click();
+    await expect(job.locator('.cal-job-err')).toHaveAttribute('title', 'summarizing_failed: rate limit');
+    await expect(job.getByTestId('bot-refresh')).toBeEnabled();
+    expect(st.refreshes).toEqual([{ jobId: id }]);
+
+    // second refresh: done → minutes filed from transcript, summary, key points
+    await job.getByTestId('bot-refresh').click();
+    await expect(job).toContainText('Đã lưu biên bản vào Thư viện');
+    await expect(job.getByTestId('bot-refresh')).toHaveCount(0);
+    expect(st.refreshes).toEqual([{ jobId: id }, { jobId: id }]);
+    expect(st.joins).toBe(0);
+    await page.goto('/#/library');
+    await page.getByRole('button', { name: 'Mở: Biên bản: Họp nhóm' }).first().click();
+    const doc = page.locator('.doc-body').first();
+    await expect(doc).toContainText('An đề xuất họp lại vào thứ Sáu.');
+    await expect(doc).toContainText('Lịch họp thứ Sáu');
+    await expect(doc).toContainText('0:02 · An: Thứ Sáu mình họp lại nhé.');
+  });
 });

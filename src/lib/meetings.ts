@@ -105,6 +105,17 @@ export async function stopBot(jobId: string) {
   await call('bot-stop', { body: { jobId } });
   await refreshMeetings();
 }
+/**
+ * Ask the server to fetch a failed job's result from the bot again (same job id; the bot does
+ * not rejoin). Done → the full minutes are filed; still failing → the new message is shown.
+ */
+export async function refreshBotResult(jobId: string): Promise<Meeting> {
+  const { meeting } = await call<{ meeting: Meeting }>('bot-refresh', { body: { jobId } });
+  useMeet.setState((s) => ({ meetings: s.meetings.map((m) => (m.jobId === jobId ? meeting : m)) }));
+  if (meeting.ready) await refreshMeetings();
+  else if (isActive(meeting)) startMeetPolling();
+  return meeting;
+}
 export async function dismissMeeting(jobId: string) {
   await call('bot-dismiss', { body: { jobId } });
   useMeet.setState((s) => ({ meetings: s.meetings.filter((m) => m.jobId !== jobId) }));

@@ -315,6 +315,16 @@ export async function handleMeet(req: Request, db: Db, env: MeetEnv): Promise<Re
         return json(200, { ok: true });
       }
 
+      case 'POST bot-refresh': {
+        // fetch a failed job's result again from the worker; the meeting is never rejoined
+        const w = worker();
+        const u = needUser();
+        const row = await ownRow(db, u, req);
+        if (!['error', 'gone'].includes(row.status)) throw new HttpError(409, 'bot_not_failed');
+        await pullStatus(db, f, w, row, now, { reopen: true });
+        return json(200, { meeting: publicRow(row) });
+      }
+
       case 'POST bot-claim': {
         // hand the result to exactly one device, which turns it into a document
         const u = needUser();
@@ -454,26 +464,42 @@ function logWorker(what: string, r: Response) {
     .catch(() => console.error('meet worker', what, r.status));
 }
 
+type WorkerStatus = { status?: string; message?: string; result?: unknown; elapsed_sec?: unknown; participants?: unknown };
+
+/** Ask the worker for a job's state and copy it onto the row (and the database). Throws when the worker can't answer. */
+async function pullStatus(db: Db, f: typeof fetch, w: NonNullable<MeetEnv['worker']>, row: MeetingRow, now: number, opts: { reopen?: boolean } = {}) {
+  const r = await callWorker(f, w, 'GET', `/api/meet-bot/status/${encodeURIComponent(row.job_id)}`);
+  let fresh = false;
+  if (r.status === 404) {
+    row.status = 'gone';
+    row.message = '';
+  } else if (r.ok) {
+    const s = (await r.json()) as WorkerStatus;
+    const was = row.status;
+    row.status = String(s.status ?? row.status).slice(0, 40);
+    row.message = String(s.message ?? '').slice(0, 300);
+    if (typeof s.elapsed_sec === 'number' && Number.isFinite(s.elapsed_sec)) row.elapsed_sec = Math.max(0, Math.round(s.elapsed_sec));
+    if (Array.isArray(s.participants)) row.participants = s.participants.filter((x) => typeof x === 'string').slice(0, 100).map((x) => x.slice(0, 120));
+    if (row.status === 'done') {
+      row.result = s.result ?? null;
+      // a failed job that the worker has since finished: its full minutes replace the error
+      fresh = !!opts.reopen && was !== 'done';
+    } else if (row.status === 'error' && hasResult(s.result)) row.result = s.result;
+  } else {
+    logWorker('status', r);
+    throw workerError(r.status);
+  }
+  if (fresh) row.imported = false;
+  await db.query(
+    `update kim_meetings set status = $2, message = $3, result = coalesce($4::jsonb, result), elapsed_sec = coalesce($5, elapsed_sec), participants = coalesce($6::jsonb, participants), imported = case when $8 then false else imported end, updated_at = $7 where job_id = $1`,
+    [row.job_id, row.status, row.message, row.status === 'done' || (row.status === 'error' && hasResult(row.result)) ? JSON.stringify(row.result ?? null) : null, row.elapsed_sec ?? null, row.participants ? JSON.stringify(row.participants) : null, now, fresh],
+  );
+}
+
 async function refreshJob(db: Db, f: typeof fetch, w: NonNullable<MeetEnv['worker']>, row: MeetingRow, now: number) {
   try {
-    const r = await callWorker(f, w, 'GET', `/api/meet-bot/status/${encodeURIComponent(row.job_id)}`);
-    if (r.status === 404) {
-      row.status = 'gone';
-      row.message = '';
-    } else if (r.ok) {
-      const s = (await r.json()) as { status?: string; message?: string; result?: unknown; elapsed_sec?: unknown; participants?: unknown };
-      row.status = String(s.status ?? row.status).slice(0, 40);
-      row.message = String(s.message ?? '').slice(0, 300);
-      if (typeof s.elapsed_sec === 'number' && Number.isFinite(s.elapsed_sec)) row.elapsed_sec = Math.max(0, Math.round(s.elapsed_sec));
-      if (Array.isArray(s.participants)) row.participants = s.participants.filter((x) => typeof x === 'string').slice(0, 100).map((x) => x.slice(0, 120));
-      if (row.status === 'done') row.result = s.result ?? null;
-      else if (row.status === 'error' && hasResult(s.result)) row.result = s.result;
-    } else return;
-    await db.query(
-      `update kim_meetings set status = $2, message = $3, result = coalesce($4::jsonb, result), elapsed_sec = coalesce($5, elapsed_sec), participants = coalesce($6::jsonb, participants), updated_at = $7 where job_id = $1`,
-      [row.job_id, row.status, row.message, row.status === 'done' || (row.status === 'error' && hasResult(row.result)) ? JSON.stringify(row.result ?? null) : null, row.elapsed_sec ?? null, row.participants ? JSON.stringify(row.participants) : null, now],
-    );
+    await pullStatus(db, f, w, row, now);
   } catch {
-    /* worker unreachable: keep the last known state */
+    /* worker unreachable or erroring: keep the last known state */
   }
 }
