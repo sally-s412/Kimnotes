@@ -215,3 +215,47 @@ test('Q3 · edits autosave by id; clearing the text keeps the note; reload keeps
   const id = await page.getByTestId('note-row').first().getAttribute('data-id');
   expect(page.url()).toContain(`#/notes/${id}`);
 });
+
+test('Q5 · a document note switches to Markdown: source and preview, edits come back to the document', async ({ page }) => {
+  await openApp(page);
+  await compose(page, 'Biên bản thử\n- **Cấu trúc DB:** sửa ngay\n**Tóm tắt** cuộc họp');
+  await saveCompose(page);
+  await gotoNotes(page);
+  await row(page, 'Biên bản thử').locator('.note-open').click();
+  const detail = page.getByTestId('note-detail');
+  // document view: the stars are literal text
+  await expect(detail.getByTestId('doc-paper')).toContainText('**Cấu trúc DB:**');
+
+  await page.getByTestId('note-view-md').click();
+  await expect(page.getByTestId('note-view-md')).toHaveAttribute('aria-checked', 'true');
+  // preview renders the Markdown
+  await page.getByTestId('md-mode-preview').click();
+  const preview = detail.getByTestId('md-preview');
+  await expect(preview.locator('strong', { hasText: 'Cấu trúc DB:' })).toBeVisible();
+  await expect(preview.locator('li', { hasText: 'sửa ngay' })).toBeVisible();
+  // raw source, edited
+  await page.getByTestId('md-mode-source').click();
+  const src = detail.locator('textarea.md-textarea');
+  await expect(src).toHaveValue(/- \*\*Cấu trúc DB:\*\* sửa ngay/);
+  await src.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('\n\n## Việc tiếp theo\n- [ ] Gửi biên bản');
+  await page.getByTestId('md-mode-preview').click();
+  await expect(preview.locator('h2', { hasText: 'Việc tiếp theo' })).toBeVisible();
+  await expect(preview.locator('input[type=checkbox]')).toHaveCount(1);
+
+  // back to the document: formatting is real now, the edit is there
+  await page.getByTestId('note-view-doc').click();
+  const paper = detail.getByTestId('doc-paper');
+  await expect(paper.locator('b', { hasText: 'Cấu trúc DB:' })).toBeVisible();
+  await expect(paper).not.toContainText('**');
+  await expect(paper).toContainText('Việc tiếp theo');
+  await expect(paper).toContainText('Gửi biên bản');
+
+  // the chosen view is remembered for this note after a reload
+  await page.getByTestId('note-view-md').click();
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(page.getByTestId('note-view-md')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('note-detail').locator('.md-bar')).toBeVisible();
+});

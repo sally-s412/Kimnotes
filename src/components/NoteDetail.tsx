@@ -9,12 +9,83 @@ import { ensureUnlocked, useLockedNow } from '../lib/lock';
 import { navigate, openNotebook, updateNotebook, useApp, useT, toast, t as tr, createNotebook, newPage } from '../lib/store';
 import { notebookPending, syncNow, useSync } from '../lib/sync';
 import { canShareFiles } from '../lib/markdown';
-import { docToMarkdown } from '../lib/doc';
+import { docBodyMarkdown, docToMarkdown, markdownToBlocks } from '../lib/doc';
 import { showMenu } from '../lib/ui';
 import { exportMd } from '../lib/mdFile';
 import { noteMenu, noteTime } from './noteMenu';
-import type { Notebook } from '../lib/types';
-import { IcAlert, IcBack, IcCloudCheck, IcDevice, IcDownload, IcLock, IcMore, IcPin, IcShare, IcSyncing, IcExternal, IcCloudOff } from './Icons';
+import type { DocBlock, Notebook } from '../lib/types';
+import { IcAlert, IcBack, IcCloudCheck, IcDevice, IcDownload, IcLock, IcMore, IcPin, IcShare, IcSyncing, IcExternal, IcCloudOff, IcDoc, IcMarkdown } from './Icons';
+
+/* ───────── Văn bản ⇄ Markdown for document notes ───────── */
+const VIEW_KEY = 'kimnotes.noteMdView';
+function mdViewIds(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(VIEW_KEY) || '[]') as string[]);
+  } catch {
+    return new Set();
+  }
+}
+function setMdView(id: string, on: boolean) {
+  const ids = mdViewIds();
+  if (on) ids.add(id);
+  else ids.delete(id);
+  try {
+    localStorage.setItem(VIEW_KEY, JSON.stringify([...ids].slice(-500)));
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * A document note shown as Markdown. The text is made from the blocks when the view opens and
+ * then belongs to the text field; edits go back into the blocks a moment later, so the
+ * document view shows them too.
+ */
+function DocAsMarkdown({ session, pageId, doc, readOnly, head, actions, onWantsRoom, label, jumpQuery }: {
+  session: DocSession;
+  pageId: string;
+  doc: DocBlock[];
+  readOnly: boolean;
+  head: React.ReactNode;
+  actions: React.ReactNode;
+  onWantsRoom: (b: boolean) => void;
+  label: string;
+  jumpQuery?: string | null;
+}) {
+  const [text, setText] = useState(() => docBodyMarkdown(doc));
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef<string | null>(null);
+  const write = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const md = latest.current;
+    latest.current = null;
+    if (md === null) return;
+    const cur = session.pages.get(pageId)?.doc ?? [];
+    session.setDoc(pageId, markdownToBlocks(md, cur), cur);
+  }, [session, pageId]);
+  // leaving the view (or the note) writes what was typed at once
+  useEffect(() => write, [write]);
+  return (
+    <Suspense fallback={<div className="view-loading" aria-busy="true" />}>
+      <MarkdownEditor
+        text={text}
+        readOnly={readOnly}
+        onChange={(md) => {
+          setText(md);
+          latest.current = md;
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(write, 400);
+        }}
+        jumpQuery={jumpQuery}
+        barStart={<div className="note-head-in">{head}</div>}
+        barEnd={<div className="note-actions">{actions}</div>}
+        onWantsRoom={onWantsRoom}
+        label={label}
+      />
+    </Suspense>
+  );
+}
 
 type SyncView = { kind: 'saving' | 'unsaved' | 'local' | 'syncing' | 'synced' | 'pending'; label: string };
 
@@ -111,6 +182,8 @@ export function NoteDetail({ id, onWantsRoom }: { id: string; onWantsRoom: (b: b
   const session = useMemo(() => (n && !locked ? getSession(id) : null), [id, !!n, locked]); // eslint-disable-line react-hooks/exhaustive-deps
   useSessionVersion(session);
   const [editing, setEditing] = useState(false);
+  const [mdView, setMdViewState] = useState(() => mdViewIds().has(id));
+  useEffect(() => setMdViewState(mdViewIds().has(id)), [id]);
   const pane = useRef<HTMLDivElement>(null);
 
   // trashed or gone (another device): back to the list
@@ -167,8 +240,25 @@ export function NoteDetail({ id, onWantsRoom }: { id: string; onWantsRoom: (b: b
       <SyncLine n={n} session={session} />
     </>
   );
+  const asMd = !isMd && mdView;
+  const pickView = (md: boolean) => {
+    if (md === mdView) return;
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    setMdView(n.id, md);
+    setMdViewState(md);
+  };
   const actions = (
     <>
+      {!isMd && (
+        <div className="seg note-view" role="radiogroup" aria-label={t('noteViewAs')}>
+          <button role="radio" aria-checked={!mdView} className={!mdView ? 'on' : ''} onClick={() => pickView(false)} title={t('noteViewDoc')} data-testid="note-view-doc">
+            <IcDoc size={16} /> <span className="lbl">{t('noteViewDoc')}</span>
+          </button>
+          <button role="radio" aria-checked={mdView} className={mdView ? 'on' : ''} onClick={() => pickView(true)} title={t('noteViewMdHint')} data-testid="note-view-md">
+            <IcMarkdown size={16} /> <span className="lbl">Markdown</span>
+          </button>
+        </div>
+      )}
       <button className={`icon-btn sm ${n.pinned ? 'on' : ''}`} aria-pressed={n.pinned} onClick={() => void updateNotebook(n.id, { pinned: !n.pinned }, false)} aria-label={n.pinned ? t('unpin') : t('pin')} title={n.pinned ? t('unpin') : t('pin')}>
         <IcPin size={18} />
       </button>
@@ -185,14 +275,27 @@ export function NoteDetail({ id, onWantsRoom }: { id: string; onWantsRoom: (b: b
 
   return (
     <div
-      className={`note-detail ${isMd ? 'is-md' : 'is-doc'}`}
+      className={`note-detail ${isMd || asMd ? 'is-md' : 'is-doc'}`}
       ref={pane}
       onFocus={(e) => setEditing((e.target as HTMLElement).isContentEditable || (e.target as HTMLElement).tagName === 'TEXTAREA')}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && (setEditing(false), void session.flush())}
       data-testid="note-detail"
     >
       <ConflictBar n={n} session={session} />
-      {isMd && page?.md ? (
+      {asMd && page ? (
+        <DocAsMarkdown
+          key={n.id}
+          session={session}
+          pageId={page.id}
+          doc={page.doc ?? []}
+          readOnly={viewer}
+          head={head}
+          actions={actions}
+          onWantsRoom={onWantsRoom}
+          label={n.title}
+          jumpQuery={jump?.notebookId === n.id ? jump.query : null}
+        />
+      ) : isMd && page?.md ? (
         <Suspense fallback={<div className="view-loading" aria-busy="true" />}>
         <MarkdownEditor
           key={n.id}

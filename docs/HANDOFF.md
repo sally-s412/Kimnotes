@@ -365,3 +365,13 @@ Mục Lịch chỉ hiện khi máy chủ đã cấu hình ít nhất một trong
 - **Lấy lại theo mã job** (1.6.3): nút ✕ ở danh sách bot giờ chỉ *ẩn* cuộc họp (cột `hidden`), không xóa bản ghi.
   - Bảng bot có mục "Lấy lại kết quả theo mã cuộc họp" → `POST bot-recover {jobId}`. Mã đã thuộc tài khoản mình: hiện lại và đọc lại trạng thái. Mã của tài khoản khác: trả 404, không tiết lộ gì.
   - Mã chưa từng lưu (ví dụ cuộc họp bị xóa ở bản cũ): chỉ nhận mã 32 ký tự hex (không đoán được), và worker phải biết job đó. Khi đó job được gán cho người nhập. Không bao giờ gọi `join` lại.
+
+## 14. Ghi chú văn bản ⇄ Markdown (1.7.0)
+- Ghi chú dạng văn bản có công tắc **Văn bản | Markdown** ở thanh trên.
+  - Markdown mở trình sửa Markdown sẵn có (Nguồn / Chia đôi / Xem trước), nên chuyển giữa raw và bản render không mất vị trí.
+  - Mỗi ghi chú nhớ chế độ đã chọn trên máy (`localStorage` `kimnotes.noteMdView`).
+- Văn bản → Markdown: `docBodyMarkdown` (`src/lib/doc.ts`). Chữ trong khối không bị escape, nên `**đậm**` có sẵn trong văn bản (ví dụ tóm tắt cuộc họp) hiện thành định dạng.
+- Markdown → văn bản: `markdownToBlocks`, ghi lại sau khoảng 0,4 giây khi gõ và ngay khi rời chế độ.
+  - Hỗ trợ: tiêu đề, đoạn, danh sách (lồng), việc cần làm, đánh số, trích dẫn, callout (`> 💡`), code, đường kẻ, bảng, ảnh (`kimnotes-asset:<id>`), `[TOC]`.
+  - Giữ id khối ở cùng vị trí và cùng loại.
+- Biên bản họp mới: phần tóm tắt và ý chính từ bot được đọc như Markdown, nên chữ đậm và danh sách hiện đúng ngay ở chế độ Văn bản.

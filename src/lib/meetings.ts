@@ -6,7 +6,7 @@
  */
 import { create } from 'zustand';
 import { createNotebook, newPage, openNotebook, t, toast } from './store';
-import { newBlock } from './doc';
+import { markdownToBlocks, mdInlineToHtml, newBlock } from './doc';
 import type { DocBlock } from './types';
 
 export interface CalEvent {
@@ -230,15 +230,11 @@ export function minutesBlocks(m: Pick<Meeting, 'title' | 'meetUrl' | 'startsAt' 
   b.push(p(meta.join(' · ')));
   if (failure) b.push(newBlock('callout', { html: esc(`${failure}. ${t('botPartialNote')}`) }));
   b.push(newBlock('h2', { html: esc(t('meetSummary')) }));
-  for (const para of (r.summary || t('meetNoSummary')).split(/\n{2,}/)) {
-    for (const line of para.split('\n').map((x) => x.trim()).filter(Boolean)) {
-      const li = line.match(/^[-*•]\s+(.*)$/);
-      b.push(li ? newBlock('li', { html: esc(li[1]) }) : p(line.replace(/^#+\s*/, '')));
-    }
-  }
+  // the summary arrives as Markdown: keep its formatting (bold, lists, headings) as real blocks
+  for (const x of markdownToBlocks(r.summary || t('meetNoSummary'))) b.push(/^h[123]$/.test(x.type) ? { ...x, type: 'h3' } : x);
   if (r.key_points?.length) {
     b.push(newBlock('h2', { html: esc(t('meetKeyPoints')) }));
-    for (const k of r.key_points) b.push(newBlock('check', { html: esc(String(k)), checked: false }));
+    for (const k of r.key_points) b.push(newBlock('check', { html: mdInlineToHtml(String(k).replace(/^\s*[-*•]\s+/, '')), checked: false }));
   }
   if (r.participants?.length) {
     b.push(newBlock('h2', { html: esc(t('meetParticipants')) }));
