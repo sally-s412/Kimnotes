@@ -51,7 +51,20 @@ export const MEET_SCHEMA = [
      updated_at bigint not null
    )`,
   `create index if not exists kim_meetings_user on kim_meetings (user_id, created_at)`,
+  // live progress from the worker's status endpoint (added in 1.6; older rows get defaults)
+  `alter table kim_meetings add column if not exists elapsed_sec integer`,
+  `alter table kim_meetings add column if not exists participants jsonb`,
 ];
+/** job ids go into worker URL paths: accept only plain ids */
+const JOB_RE = /^[A-Za-z0-9_-]{1,100}$/;
+/** HTTP status from the worker → the code the app shows */
+function workerError(status: number): HttpError {
+  if (status === 409 || status === 429) return new HttpError(409, 'bot_busy');
+  if (status === 503 || status === 507) return new HttpError(503, 'bot_no_space');
+  if (status === 401 || status === 403) return new HttpError(502, 'bot_auth');
+  if (status === 400 || status === 422) return new HttpError(400, 'bot_bad_input');
+  return new HttpError(502, 'bot_error');
+}
 
 class HttpError extends Error {
   status: number;
@@ -247,21 +260,36 @@ export async function handleMeet(req: Request, db: Db, env: MeetEnv): Promise<Re
       case 'POST bot-join': {
         const w = worker();
         const u = needUser();
-        const b = (await req.json().catch(() => ({}))) as { meetUrl?: unknown; title?: unknown; eventId?: unknown; startsAt?: unknown };
+        const b = (await req.json().catch(() => ({}))) as { meetUrl?: unknown; title?: unknown; eventId?: unknown; startsAt?: unknown; consent?: unknown };
         const m = typeof b.meetUrl === 'string' ? b.meetUrl.match(MEET_RE) : null;
         if (!m) throw new HttpError(400, 'bad_meet_url');
+        // the worker records, keeps the data indefinitely and sends the named transcript to Groq:
+        // it is only asked to when the person confirmed that everyone in the meeting agreed
+        if (b.consent !== true) throw new HttpError(400, 'consent_required');
         const title = (typeof b.title === 'string' ? b.title.trim() : '').slice(0, 200);
         const active = await db.query<{ n: unknown }>(`select count(*) as n from kim_meetings where user_id = $1 and status not in ('done','error','gone')`, [u.id]);
         if (num(active[0]?.n) >= MAX_ACTIVE_JOBS) throw new HttpError(429, 'bot_too_many');
-        const r = await callWorker(f, w, 'POST', '/api/meet-bot/join', { meet_url: m[0], title });
-        if (r.status === 429) throw new HttpError(429, 'bot_busy');
-        const jb = (await r.json().catch(() => ({}))) as { job_id?: string };
-        if (!r.ok || !jb.job_id) throw new HttpError(502, 'bot_error');
+        const r = await callWorker(f, w, 'POST', '/api/meet-bot/join', { meet_url: m[0], ...(title ? { title } : {}), recording_consent: true });
+        if (!r.ok) {
+          logWorker('join', r);
+          throw workerError(r.status);
+        }
+        const jb = (await r.json().catch(() => ({}))) as { job_id?: unknown };
+        if (typeof jb.job_id !== 'string' || !JOB_RE.test(jb.job_id)) throw new HttpError(502, 'bot_error');
         await db.query(
           `insert into kim_meetings (job_id, user_id, event_id, title, meet_url, starts_at, status, message, created_at, updated_at) values ($1,$2,$3,$4,$5,$6,'joining','',$7,$7)`,
           [jb.job_id, u.id, typeof b.eventId === 'string' ? b.eventId.slice(0, 200) : null, title, m[0], Number(b.startsAt) || null, now],
         );
         return json(200, { jobId: jb.job_id });
+      }
+
+      case 'GET bot-health': {
+        // /health needs no token; it tells the app whether the worker is up before sending
+        needUser();
+        const w = worker();
+        const r = await f(`${w.url.replace(/\/+$/, '')}/health`, { signal: AbortSignal.timeout(8_000) }).catch(() => null);
+        const j = r?.ok ? ((await r.json().catch(() => ({}))) as { status?: string }) : {};
+        return json(200, { ok: j.status === 'ok' });
       }
 
       case 'GET bot-list': {
@@ -277,10 +305,13 @@ export async function handleMeet(req: Request, db: Db, env: MeetEnv): Promise<Re
         const w = worker();
         const u = needUser();
         const row = await ownRow(db, u, req);
-        const r = await callWorker(f, w, 'POST', `/api/meet-bot/stop/${row.job_id}`);
+        const r = await callWorker(f, w, 'POST', `/api/meet-bot/stop/${encodeURIComponent(row.job_id)}`);
         if (r.status === 404) {
           await db.query(`update kim_meetings set status = 'gone', message = '', updated_at = $2 where job_id = $1`, [row.job_id, now]);
-        } else if (!r.ok) throw new HttpError(502, 'bot_error');
+        } else if (!r.ok) {
+          logWorker('stop', r);
+          throw workerError(r.status);
+        }
         return json(200, { ok: true });
       }
 
@@ -377,6 +408,8 @@ interface MeetingRow {
   message: string | null;
   result: unknown;
   imported: boolean;
+  elapsed_sec?: unknown;
+  participants?: unknown;
   created_at: unknown;
   updated_at: unknown;
 }
@@ -391,6 +424,8 @@ function publicRow(r: MeetingRow) {
     message: r.message ?? '',
     ready: r.status === 'done' && !r.imported,
     imported: r.imported,
+    elapsedSec: r.elapsed_sec == null ? null : num(r.elapsed_sec),
+    participants: Array.isArray(r.participants) ? (r.participants as string[]) : [],
     createdAt: num(r.created_at),
   };
 }
@@ -402,25 +437,33 @@ async function ownRow(db: Db, u: User, req: Request) {
   return row;
 }
 
+function logWorker(what: string, r: Response) {
+  // the worker's {"detail": …} goes to the server log only; it may echo input
+  void r
+    .clone()
+    .json()
+    .then((j: { detail?: unknown }) => console.error('meet worker', what, r.status, String(j?.detail ?? '').slice(0, 200)))
+    .catch(() => console.error('meet worker', what, r.status));
+}
+
 async function refreshJob(db: Db, f: typeof fetch, w: NonNullable<MeetEnv['worker']>, row: MeetingRow, now: number) {
   try {
-    const r = await callWorker(f, w, 'GET', `/api/meet-bot/status/${row.job_id}`);
+    const r = await callWorker(f, w, 'GET', `/api/meet-bot/status/${encodeURIComponent(row.job_id)}`);
     if (r.status === 404) {
       row.status = 'gone';
       row.message = '';
     } else if (r.ok) {
-      const s = (await r.json()) as { status?: string; message?: string; result?: unknown };
+      const s = (await r.json()) as { status?: string; message?: string; result?: unknown; elapsed_sec?: unknown; participants?: unknown };
       row.status = String(s.status ?? row.status).slice(0, 40);
       row.message = String(s.message ?? '').slice(0, 300);
+      if (typeof s.elapsed_sec === 'number' && Number.isFinite(s.elapsed_sec)) row.elapsed_sec = Math.max(0, Math.round(s.elapsed_sec));
+      if (Array.isArray(s.participants)) row.participants = s.participants.filter((x) => typeof x === 'string').slice(0, 100).map((x) => x.slice(0, 120));
       if (row.status === 'done') row.result = s.result ?? null;
     } else return;
-    await db.query(`update kim_meetings set status = $2, message = $3, result = coalesce($4::jsonb, result), updated_at = $5 where job_id = $1`, [
-      row.job_id,
-      row.status,
-      row.message,
-      row.status === 'done' ? JSON.stringify(row.result ?? null) : null,
-      now,
-    ]);
+    await db.query(
+      `update kim_meetings set status = $2, message = $3, result = coalesce($4::jsonb, result), elapsed_sec = coalesce($5, elapsed_sec), participants = coalesce($6::jsonb, participants), updated_at = $7 where job_id = $1`,
+      [row.job_id, row.status, row.message, row.status === 'done' ? JSON.stringify(row.result ?? null) : null, row.elapsed_sec ?? null, row.participants ? JSON.stringify(row.participants) : null, now],
+    );
   } catch {
     /* worker unreachable: keep the last known state */
   }

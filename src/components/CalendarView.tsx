@@ -17,6 +17,8 @@ import {
   MeetError,
   refreshMeetings,
   sendBot,
+  botHealth,
+  clock,
   startMeetPolling,
   stopBot,
   useMeet,
@@ -53,6 +55,9 @@ function botErrorKey(e: unknown): Key {
   if (code === 'bot_too_many') return 'botErrTooMany';
   if (code === 'bot_unreachable') return 'botErrUnreachable';
   if (code === 'bad_meet_url') return 'botErrUrl';
+  if (code === 'bot_no_space') return 'botErrNoSpace';
+  if (code === 'bot_auth') return 'botErrAuth';
+  if (code === 'bot_bad_input') return 'botErrInput';
   return 'botErr';
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -195,10 +200,10 @@ export function CalendarView() {
 
   const send = async (url: string, title: string, ev?: CalEvent) => {
     if (busy) return false;
-    if (!(await confirmDialog(t('botConsentTitle'), t('botConsentMsg', { title: title || url }), { okLabel: t('botSend') }))) return false;
+    if (!(await confirmDialog(t('botConsentTitle'), t('botConsentMsg', { title: title || url }), { okLabel: t('botConsentOk') }))) return false;
     setBusy(ev?.id ?? 'paste');
     try {
-      await sendBot(url, title, ev);
+      await sendBot(url, title, ev, true);
       toast(t('botSent'), 'success');
       return true;
     } catch (e) {
@@ -726,10 +731,23 @@ function BotPanel({ send, busy }: { send: (url: string, title: string) => Promis
   const t = useT();
   const meetings = useMeet((m) => m.meetings);
   const [paste, setPaste] = useState('');
+  const [up, setUp] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    void botHealth().then((v) => live && setUp(v));
+    return () => {
+      live = false;
+    };
+  }, []);
   return (
     <section className="cal-bot">
       <h2>
         <IcMic size={18} /> {t('botTitle')}
+        {up !== null && (
+          <span className={`cal-bot-health ${up ? 'up' : 'down'}`} data-testid="bot-health" role="status">
+            {up ? t('botOnline') : t('botOffline')}
+          </span>
+        )}
       </h2>
       <p className="muted">{t('botDesc')}</p>
       <form
@@ -755,7 +773,13 @@ function BotPanel({ send, busy }: { send: (url: string, title: string) => Promis
                   {isActive(m) && <span className="cal-rec-dot" />}
                   {m.title || m.meetUrl.replace('https://', '')}
                 </strong>
-                <span className="muted">{m.imported ? t('botDone') : m.status === 'gone' ? t('botGone') : m.message || t('botWorking')}</span>
+                <span className="muted">
+                  {m.imported ? t('botDone') : m.status === 'gone' ? t('botGone') : m.message || t('botWorking')}
+                  {isActive(m) && m.elapsedSec != null && <> · <span className="tabnum">{clock(m.elapsedSec)}</span></>}
+                </span>
+                {isActive(m) && !!m.participants?.length && (
+                  <span className="muted small cal-job-people">{t('botPeople', { names: m.participants.slice(0, 6).join(', ') + (m.participants.length > 6 ? ` +${m.participants.length - 6}` : '') })}</span>
+                )}
               </div>
               {isActive(m) ? (
                 <button className="btn btn-sm" onClick={() => void stopBot(m.jobId).catch((e) => toast(t(botErrorKey(e)), 'error'))}>

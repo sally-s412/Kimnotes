@@ -5,8 +5,9 @@
  *   DATABASE_URL (or POSTGRES_URL)        the same Postgres as /api/sync (accounts live there).
  *   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET  an OAuth "Web application" client from Google Cloud,
  *                                         with redirect URI https://<your-domain>/api/calendar?op=callback.
- *   ADOLF_WORKER_URL, ADOLF_WORKER_TOKEN  the Adolf KimKim meeting worker (see the Adolf repo,
- *                                         deploy/README-VI.md) and its WORKER_TOKEN.
+ *   ADOLF_WORKER_URL, ADOLF_WORKER_TOKEN  the Adolf KimKim meeting worker: base URL (a path prefix
+ *                                         such as …/kimnotes is kept) and its Bearer token. Paths
+ *                                         used: /health, /api/meet-bot/join|status/{id}|stop/{id}.
  * Without the Google pair the calendar stays hidden; without the worker pair the bot button does.
  */
 import { handleMeet, type MeetEnv } from '../server/meet/handler.js';

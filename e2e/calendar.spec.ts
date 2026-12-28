@@ -40,12 +40,14 @@ function mockCalendar(page: Page, opts: { calendar: boolean; bot: boolean; conne
       case 'bot-join':
         state.joined.push(req.postDataJSON());
         return route.fulfill({ json: { jobId: 'abcdef0123' } });
+      case 'bot-health':
+        return route.fulfill({ json: { ok: true } });
       case 'bot-list': {
         if (!state.joined.length) return route.fulfill({ json: { meetings: [] } });
         state.polls++;
         const done = state.polls >= 2;
         return route.fulfill({
-          json: { meetings: [{ ...meeting, status: done ? 'done' : 'recording', message: done ? 'Hoàn tất' : 'Bot đang ghi âm cuộc họp…', ready: done && !state.claimed, imported: state.claimed }] },
+          json: { meetings: [{ ...meeting, status: done ? 'done' : 'recording', message: done ? 'Hoàn tất' : 'Bot đang ghi âm cuộc họp…', elapsedSec: 75, participants: ['An', 'Bình'], ready: done && !state.claimed, imported: state.claimed }] },
         });
       }
       case 'bot-claim':
@@ -59,7 +61,7 @@ function mockCalendar(page: Page, opts: { calendar: boolean; bot: boolean; conne
               participants: ['An', 'Bình'],
               summary: 'Đội chốt phạm vi sprint 12.\n- Ưu tiên màn đăng nhập',
               key_points: ['Phát hành thứ Sáu'],
-              transcript: [{ t: '00:05', speaker: 'An', text: 'Bắt đầu nhé' }],
+              transcript: [{ start: 65.2, end: 67, t: 65, speaker: 'An', text: 'Bắt đầu nhé' }],
             },
           },
         });
@@ -116,11 +118,14 @@ test.describe('calendar', () => {
     expect(state.joined).toHaveLength(0);
 
     await pop.getByRole('button', { name: 'Gửi bot ghi âm' }).click();
-    await dlg.getByRole('button', { name: 'Gửi bot' }).click();
+    await expect(dlg).toContainText('không thời hạn');
+    await dlg.getByRole('button', { name: 'Mọi người đã đồng ý · Gửi bot' }).click();
     await expect(page.getByText('Đã gửi bot. Hãy cho bot vào phòng họp.')).toBeVisible();
     await expect(pop).toHaveCount(0);
-    expect(state.joined[0]).toMatchObject({ meetUrl: 'https://meet.google.com/abc-defg-hij', title: 'Họp sprint', eventId: 'e1' });
+    expect(state.joined[0]).toMatchObject({ meetUrl: 'https://meet.google.com/abc-defg-hij', title: 'Họp sprint', eventId: 'e1', consent: true });
     await expect(page.getByTestId('bot-job')).toContainText('Họp sprint');
+    await expect(page.getByTestId('bot-job')).toContainText('1:15');
+    await expect(page.getByTestId('bot-job')).toContainText('Trong phòng: An, Bình');
 
     // the poller picks up the finished meeting and files it in the library
     await expect(page.getByTestId('bot-job')).toContainText('Đã lưu biên bản vào Thư viện', { timeout: 45_000 });
@@ -130,7 +135,7 @@ test.describe('calendar', () => {
     await expect(doc).toContainText('Đội chốt phạm vi sprint 12.');
     await expect(doc).toContainText('Ưu tiên màn đăng nhập');
     await expect(doc).toContainText('Phát hành thứ Sáu');
-    await expect(doc).toContainText('Bắt đầu nhé');
+    await expect(doc).toContainText('1:05 · An: Bắt đầu nhé');
     await expect(doc).toContainText('https://meet.google.com/abc-defg-hij');
   });
 

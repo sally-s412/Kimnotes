@@ -2002,3 +2002,9 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .cal-rec-dot, .icon-btn.spin svg, .cal-progress::after { animation: none; }
 }
+.cal-bot-health { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.cal-bot-health::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.cal-bot-health.up { color: var(--success); }
+.cal-bot-health.down { color: var(--danger); }
+.cal-job-people { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabnum { font-variant-numeric: tabular-nums; }
