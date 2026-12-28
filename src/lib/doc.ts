@@ -125,15 +125,33 @@ function inlineToMd(html: string | undefined): string {
 }
 
 export function docToMarkdown(title: string, blocks: DocBlock[], imageName: (assetId: string) => string): string {
+  return `# ${title}\n\n${docBodyMarkdown(blocks, { imageName, headingShift: 1, tocAsList: true })}`;
+}
+
+/** Image targets in a note's own Markdown view: turned back into the same image when edited. */
+export const ASSET_SCHEME = 'kimnotes-asset:';
+const TOC_MARK = '[TOC]';
+
+/**
+ * A document's blocks as Markdown text. The note's Markdown view uses the defaults (headings
+ * keep their level, the table of contents stays a marker); export shifts headings under the
+ * title and lists the contents. Text inside blocks is not escaped, so Markdown typed into a
+ * document (e.g. by a meeting summary) shows as formatting in the preview.
+ */
+export function docBodyMarkdown(blocks: DocBlock[], o: { imageName?: (assetId: string) => string; headingShift?: number; tocAsList?: boolean } = {}): string {
   const nums = listNumbers(blocks);
-  const lines: string[] = [`# ${title}`, ''];
+  const shift = o.headingShift ?? 0;
+  const img = o.imageName ?? ((id: string) => `${ASSET_SCHEME}${id}`);
+  const lines: string[] = [];
+  let prevList = false;
   for (const b of blocks) {
     const pad = '  '.repeat(b.indent ?? 0);
     const md = inlineToMd(b.html);
+    const isList = b.type === 'li' || b.type === 'ol' || b.type === 'check';
+    if (prevList && !isList) lines.push('');
+    prevList = isList;
     switch (b.type) {
-      case 'h1': lines.push(`## ${md}`, ''); break;
-      case 'h2': lines.push(`### ${md}`, ''); break;
-      case 'h3': lines.push(`#### ${md}`, ''); break;
+      case 'h1': case 'h2': case 'h3': lines.push(`${'#'.repeat(Number(b.type[1]) + shift)} ${md}`, ''); break;
       case 'li': lines.push(`${pad}- ${md}`); break;
       case 'ol': lines.push(`${pad}${nums.get(b.id) ?? 1}. ${md}`); break;
       case 'check': lines.push(`${pad}- [${b.checked ? 'x' : ' '}] ${md}`); break;
@@ -142,7 +160,8 @@ export function docToMarkdown(title: string, blocks: DocBlock[], imageName: (ass
       case 'code': lines.push('```', inlineToText(b.html), '```', ''); break;
       case 'divider': lines.push('---', ''); break;
       case 'toc':
-        for (const h of headings(blocks)) lines.push(`${'  '.repeat(h.level - 1)}- ${h.text}`);
+        if (o.tocAsList) for (const h of headings(blocks)) lines.push(`${'  '.repeat(h.level - 1)}- ${h.text}`);
+        else lines.push(TOC_MARK);
         lines.push('');
         break;
       case 'table': {
@@ -155,11 +174,113 @@ export function docToMarkdown(title: string, blocks: DocBlock[], imageName: (ass
         lines.push('');
         break;
       }
-      case 'image': lines.push(`![${b.caption ?? ''}](${imageName(b.assetId ?? '')})`, ''); break;
+      case 'image': lines.push(`![${b.caption ?? ''}](${img(b.assetId ?? '')})`, ''); break;
       default: lines.push(md, '');
     }
   }
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+/** Inline Markdown → the document's inline HTML subset (b, i, s, code, mark, a, br). */
+export function mdInlineToHtml(src: string): string {
+  const codes: string[] = [];
+  let s = src.replace(/`([^`\n]+)`/g, (_, c: string) => `\u0000${codes.push(`<code>${escapeHtml(c)}</code>`) - 1}\u0000`);
+  s = escapeHtml(s.replace(/\\([\\`*_~=[\]()#|>-])/g, (_, c: string) => `\u0001${c.charCodeAt(0)}\u0001`));
+  s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m, txt: string, href: string) => {
+    const h = safeHref(href.replace(/&amp;/g, '&'));
+    return h ? `<a href="${escapeHtml(h)}" target="_blank" rel="noopener noreferrer">${txt}</a>` : m;
+  });
+  s = s
+    .replace(/\*\*(?=\S)([^*\n]*?\S)\*\*/g, '<b>$1</b>')
+    .replace(/__(?=\S)([^_\n]*?\S)__/g, '<b>$1</b>')
+    .replace(/(^|[^*\w])\*(?=\S)([^*\n]*?\S)\*(?![*\w])/g, '$1<i>$2</i>')
+    .replace(/(^|[^_\w])_(?=\S)([^_\n]*?\S)_(?![_\w])/g, '$1<i>$2</i>')
+    .replace(/~~(?=\S)([^~\n]*?\S)~~/g, '<s>$1</s>')
+    .replace(/==(?=\S)([^=\n]*?\S)==/g, '<mark>$1</mark>');
+  return s
+    .replace(/\u0001(\d+)\u0001/g, (_, n: string) => escapeHtml(String.fromCharCode(Number(n))))
+    .replace(/\u0000(\d+)\u0000/g, (_, n: string) => codes[Number(n)])
+    .replace(/\n/g, '<br>');
+}
+
+/**
+ * Markdown text → document blocks: the way back from a note's Markdown view. Blocks keep their
+ * ids where the same kind of block sits at the same place, so edits stay small.
+ */
+export function markdownToBlocks(md: string, prev: DocBlock[] = []): DocBlock[] {
+  const out: DocBlock[] = [];
+  const lines = md.replace(/\r\n?/g, '\n').split('\n');
+  let para: string[] = [];
+  const endPara = () => {
+    if (para.length) out.push(newBlock('p', { html: mdInlineToHtml(para.join('\n')) }));
+    para = [];
+  };
+  const cells = (l: string) => l.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map((c) => mdInlineToHtml(c.trim().replace(/\\\|/g, '|')));
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const line = raw.replace(/\s+$/, '');
+    const t = line.trim();
+    if (t.startsWith('```')) {
+      endPara();
+      const code: string[] = [];
+      while (++i < lines.length && !lines[i].trim().startsWith('```')) code.push(lines[i]);
+      out.push(newBlock('code', { html: escapeHtml(code.join('\n')).replace(/\n/g, '<br>') }));
+      continue;
+    }
+    if (!t) {
+      endPara();
+      continue;
+    }
+    let m: RegExpMatchArray | null;
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(t.replace(/\s/g, ''))) {
+      endPara();
+      out.push(newBlock('divider'));
+    } else if (t === TOC_MARK) {
+      endPara();
+      out.push(newBlock('toc'));
+    } else if ((m = t.match(/^(#{1,6})\s+(.*?)\s*#*$/))) {
+      endPara();
+      out.push(newBlock(`h${Math.min(3, m[1].length)}` as DocBlockType, { html: mdInlineToHtml(m[2]) }));
+    } else if ((m = t.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/)) && m[2].startsWith(ASSET_SCHEME)) {
+      endPara();
+      out.push(newBlock('image', { assetId: m[2].slice(ASSET_SCHEME.length), caption: m[1] || undefined }));
+    } else if (t.startsWith('|') && /^\|?\s*:?-{3,}/.test(lines[i + 1]?.trim() ?? '')) {
+      endPara();
+      const rows = [cells(t)];
+      i++;
+      while (i + 1 < lines.length && lines[i + 1].trim().startsWith('|')) rows.push(cells(lines[++i]));
+      const header = rows[0].some((c) => c.trim());
+      out.push(newBlock('table', { rows: header ? rows : rows.slice(1), header }));
+    } else if ((m = t.match(/^>\s?(.*)$/))) {
+      endPara();
+      const call = m[1].startsWith('💡');
+      const body = [call ? m[1].replace(/^💡\s?/, '') : m[1]];
+      while (i + 1 < lines.length && /^\s*>/.test(lines[i + 1]) && lines[i + 1].trim().replace(/^>\s?/, '').startsWith('💡') === call) body.push(lines[++i].trim().replace(/^>\s?/, '').replace(call ? /^💡\s?/ : /^$/, ''));
+      out.push(newBlock(call ? 'callout' : 'quote', { html: mdInlineToHtml(body.join('\n')) }));
+    } else {
+      const indent = Math.min(3, Math.floor((line.match(/^\s*/)?.[0].replace(/\t/g, '  ').length ?? 0) / 2));
+      if ((m = t.match(/^[-*+•]\s+\[( |x|X)\]\s*(.*)$/))) {
+        endPara();
+        out.push(newBlock('check', { html: mdInlineToHtml(m[2]), checked: m[1] !== ' ', indent }));
+      } else if ((m = t.match(/^[-*+•]\s+(.*)$/))) {
+        endPara();
+        out.push(newBlock('li', { html: mdInlineToHtml(m[1]), indent }));
+      } else if ((m = t.match(/^\d+[.)]\s+(.*)$/))) {
+        endPara();
+        out.push(newBlock('ol', { html: mdInlineToHtml(m[1]), indent }));
+      } else para.push(t);
+    }
+  }
+  endPara();
+  // keep ids (and image sizes) where the block at the same place is of the same kind
+  return out.map((b, i) => {
+    const old = prev[i];
+    if (!old || old.type !== b.type) return b;
+    const kept = { ...b, id: old.id };
+    if (b.type === 'image' && old.assetId === b.assetId && old.width) kept.width = old.width;
+    for (const k of Object.keys(kept) as (keyof DocBlock)[]) if (kept[k] === undefined) delete kept[k];
+    return kept;
+  });
 }
 
 /* ───────── Standalone HTML (also used for printing to PDF) ───────── */

@@ -399,3 +399,9 @@
   .compose, .mdfile, .notes-drop, .note-row.flash, .md-toc { animation: none !important; }
   .spin-slow { animation: none; }
 }
+
+/* Văn bản ⇄ Markdown switch on document notes */
+.note-view { flex: none; }
+.note-view button { min-height: 32px; padding: 0 10px; font-size: 13px; gap: 6px; display: inline-flex; align-items: center; }
+.note-view button.on { background: var(--select); color: var(--select-ink); font-weight: 600; }
+@media (max-width: 720px) { .note-view .lbl { display: none; } .note-view button { padding: 0 9px; min-height: 36px; } }
